@@ -1,0 +1,22 @@
+{
+  "name": "mdsmyth",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "dompurify": "^3.5.1",
+    "marked": "^15.0.12"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "vite": "^5.4.21"
+  }
+}

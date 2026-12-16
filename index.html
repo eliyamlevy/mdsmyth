@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>mdsmyth</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Top row: open files as tabs, plus file actions -->
+      <header class="topbar">
+        <div class="history">
+          <button class="wf-btn" id="btn-back" title="Back (⌘[)" aria-label="Back" disabled>‹</button>
+          <button class="wf-btn" id="btn-forward" title="Forward (⌘])" aria-label="Forward" disabled>›</button>
+        </div>
+        <nav class="tabs" id="tabs"></nav>
+        <div class="segmented disabled" id="modes" title="Toggle with ⌘E">
+          <button data-mode="edit" class="on">Edit</button>
+          <button data-mode="preview">Preview</button>
+        </div>
+        <div class="top-actions">
+          <button class="wf-btn" id="btn-new" title="New document (⌘N)">+ New</button>
+          <button class="wf-btn" id="btn-open" title="Open file (⌘O)">Open</button>
+          <button class="wf-btn" id="btn-save" title="Save (⌘S)">Save</button>
+          <button class="wf-btn" id="btn-settings" title="Settings (⌘,)" aria-label="Settings">⚙</button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <section class="empty" id="empty">
+          <div class="empty-box">
+            <h2>No documents open</h2>
+            <p>Open a Markdown file, or start a new one.</p>
+            <div class="empty-actions">
+              <button class="wf-btn" id="empty-open">Open file…</button>
+              <button class="wf-btn" id="empty-new">New document</button>
+            </div>
+            <p class="hint">You can also drop .md files onto the window.</p>
+          </div>
+        </section>
+
+        <section class="settings-wrap hidden" id="settings-wrap">
+          <div class="settings">
+            <h2>Settings</h2>
+            <div class="setting">
+              <span>Theme</span>
+              <div class="chips" data-role="themes"></div>
+            </div>
+
+            <div class="setting">
+              <span data-role="editing">Colors</span>
+              <button class="wf-btn hidden" data-action="reset">Reset colors</button>
+              <div class="pickers" data-role="pickers"></div>
+            </div>
+
+            <div class="setting">
+              <input type="text" data-role="name" maxlength="40" placeholder="Theme name" aria-label="Theme name" />
+              <button class="wf-btn" data-action="save">Save theme</button>
+              <button class="wf-btn hidden" data-action="delete">Delete theme</button>
+              <span class="spacer"></span>
+              <button class="wf-btn" data-action="import">Import JSON…</button>
+              <button class="wf-btn" data-action="export">Export JSON…</button>
+              <p class="status" data-role="status" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <div class="preview-wrap hidden" id="preview-wrap">
+          <article class="preview" id="preview"></article>
+        </div>
+
+        <div class="editor-wrap hidden" id="editor-wrap">
+          <div
+            class="editor"
+            id="editor"
+            contenteditable="true"
+            spellcheck="false"
+            data-placeholder="Start writing…"
+          ></div>
+        </div>
+      </main>
+
+      <footer class="statusbar">
+        <span id="st-path">No file</span>
+        <span id="st-stats"></span>
+        <span id="st-state"></span>
+        <div class="zoom hidden" id="zoom">
+          <button id="zoom-out" title="Zoom out (⌘−)" aria-label="Zoom out">−</button>
+          <button id="zoom-level" title="Actual size (⌘0)">100%</button>
+          <button id="zoom-in" title="Zoom in (⌘+)" aria-label="Zoom in">+</button>
+        </div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
