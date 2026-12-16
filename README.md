@@ -1,23 +1,217 @@
 # mdsmyth
 
-A simple Markdown reader and editor for macOS, built with Tauri.
+A small Markdown reader and editor for macOS, built with [Tauri](https://tauri.app).
+Read your notes rendered, or edit them with the formatting applied as you type.
+
+![mdsmyth showing a rendered document with tabs and the table of contents rail](docs/screenshots/preview.png)
+
+## Contents
+
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Build it yourself](#build-it-yourself)
+- [Using mdsmyth](#using-mdsmyth)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Themes](#themes)
+- [Your data](#your-data)
+- [Development](#development)
+- [Known limitations](#known-limitations)
 
 ## Features
 
-- Tabs, with Back/Forward and links between Markdown files
-- Live formatting while editing, plus a rendered Preview (⌘E)
-- Table of contents rail, find in page (⌘F) and per-tab zoom
-- Themes with editable colors and JSON import/export
-- Session restore, unsaved-change warnings and outside-change detection
+**Reading and writing**
+
+- Rendered **Preview** with tables, task lists, code blocks and local images
+- **Edit** mode that formats Markdown live and keeps the symbols, dimmed
+- A folding Markdown reference sheet while you edit
+- Find in page and zoom that is remembered per tab
+
+**Getting around**
+
+- Tabs, with Back and Forward history in each
+- Links between Markdown files open inside the app
+- A table of contents rail that leans toward your pointer, with trackpad haptics
+
+**Keeping your work safe**
+
+- Warns before discarding unsaved changes
+- Notices when another program changes an open file
+- Restores your tabs at the next launch
+
+**Making it yours**
+
+- Built-in light and dark themes, plus several others
+- A color picker for each kind of text, saved themes, and JSON import/export
+
+## Screenshots
+
+### Edit mode
+
+![Edit mode with live formatting and the Markdown reference sheet open](docs/screenshots/editor.png)
+
+### Settings
+
+![Settings page with theme choices and color pickers](docs/screenshots/settings.png)
+
+### A few themes
+
+| Jellybeans | Hacker |
+|---|---|
+| ![Jellybeans theme](docs/screenshots/theme-jellybeans.png) | ![Hacker theme](docs/screenshots/theme-hacker.png) |
+| **Sepia** | **Synthwave** |
+| ![Sepia theme](docs/screenshots/theme-sepia.png) | ![Synthwave theme](docs/screenshots/theme-synthwave.png) |
+
+## Build it yourself
+
+Built and tested on macOS only.
+
+### 1. One-time setup
+
+Install Apple's command line tools:
+
+```bash
+xcode-select --install
+```
+
+Then install [Node.js](https://nodejs.org) 18 or newer, and Rust from
+[rustup.rs](https://rustup.rs). Open a new terminal afterwards.
+
+### 2. Get the code and install packages
+
+```bash
+git clone https://github.com/eliyamlevy/mdsmyth.git
+```
+
+```bash
+cd mdsmyth
+```
+
+```bash
+npm ci
+```
+
+### 3. Build the app
+
+```bash
+npx tauri build --bundles app
+```
+
+The first build takes several minutes while Rust downloads and compiles
+everything. The app is written to
+`src-tauri/target/release/bundle/macos/mdsmyth.app`; drag it into Applications.
+
+## Using mdsmyth
+
+- **Open files** with the Open button, `⌘O`, or by dropping them on the window.
+  Supported extensions are `.md`, `.markdown`, `.mdown` and `.txt`.
+- **Switch modes** with the Edit / Preview control or `⌘E`. Files open in
+  Preview; new documents start in Edit.
+- **Follow a link** by clicking it. A linked Markdown file replaces the current
+  page (`Shift`-click for a new tab), and web links open in your browser. In Edit
+  mode, `Option`-click a link to place the cursor in it instead.
+- **Jump around** with the pins on the right edge: one per heading, longer for
+  bigger headings. Click one, or drag along them.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+|---|---|
+| New document | `⌘N` |
+| Open | `⌘O` |
+| Save / Save As | `⌘S` / `⇧⌘S` |
+| Close tab | `⌘W` |
+| Next / previous tab | `⌃Tab` / `⌃⇧Tab` |
+| Back / Forward | `⌘[` / `⌘]` |
+| Edit / Preview | `⌘E` |
+| Find | `⌘F` |
+| Find next / previous | `⌘G` / `⇧⌘G` |
+| Zoom in / out / reset | `⌘=` / `⌘-` / `⌘0` |
+| Undo / Redo | `⌘Z` / `⇧⌘Z` |
+| Settings | `⌘,` |
+| Quit | `⌘Q` |
+
+## Themes
+
+Choose a theme in Settings: System, Light, Dark, Original, Jellybeans, Hacker,
+Amber, Sepia, Nord or Synthwave. Adjust any color, then save the result under a
+name of your own.
+
+**Export JSON** writes the current theme to a file, and **Import JSON** adds one:
+
+```json
+{
+  "format": "mdsmyth-theme",
+  "version": 1,
+  "name": "My theme",
+  "appearance": "dark",
+  "colors": {
+    "bg": "#101010",
+    "panel": "#151515",
+    "ink": "#e8e8d3",
+    "h1": "#ffb964"
+  }
+}
+```
+
+Colors are `#rrggbb`. Any you leave out come from the Light or Dark theme,
+according to `appearance`. The full list of color names is in
+[`src/themes.js`](src/themes.js).
+
+## Your data
+
+Your documents stay where they are, as plain text files. The app keeps its own
+state in `~/Library/Application Support/com.eliyam.mdsmyth/`:
+
+| File | Contents |
+|---|---|
+| `settings.json` | Theme choice, color changes and saved themes |
+| `session.json` | Open tabs, and any unsaved text in them |
+
+Deleting these files resets the app. Note that `session.json` holds unsaved text
+in plain form.
+
+Rendered Markdown is sanitized before display. Remote images in a document are
+loaded from their web address when you preview it.
 
 ## Development
 
-Requires Node.js and Rust.
+Run the app with live reload:
 
 ```bash
-npm install
-npx tauri dev                  # run while developing
-npx tauri build --bundles app  # build mdsmyth.app
+npx tauri dev
 ```
 
-The app is written to `src-tauri/target/release/bundle/macos/`.
+The frontend is plain JavaScript bundled by [Vite](https://vitejs.dev), with
+[marked](https://marked.js.org) and
+[DOMPurify](https://github.com/cure53/DOMPurify) for Preview. The native side is
+a small Rust program for file access, menus and haptics.
+
+```
+index.html          window layout
+src/
+  main.js           tabs, editing, files, session
+  markdown.js       live formatting in Edit mode
+  links.js          resolving links and image paths
+  images.js         loading local images
+  find.js           find in page
+  toc.js            table of contents rail
+  reference.js      Markdown reference sheet
+  theme.js          theme settings
+  themes.js         theme colors and JSON format
+  styles.css        all styling
+src-tauri/
+  src/lib.rs        native commands and menu bar
+  tauri.conf.json   app configuration
+```
+
+There are no automated tests yet. Please try changes in the running app before
+committing them.
+
+## Known limitations
+
+- macOS only; Windows and Linux are untested.
+- The build is not code-signed or notarized, so a copy sent to another Mac will
+  be blocked by Gatekeeper. Building from source avoids this.
+- Double-clicking a `.md` file in Finder does not open it in mdsmyth.
+- Tables appear as plain text in Edit mode; Preview renders them.
+- Undo history is not kept between launches.
