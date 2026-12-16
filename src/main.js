@@ -10,6 +10,7 @@ import { highlight } from "./markdown.js";
 import { classifyLink, localImagePath, slugify } from "./links.js";
 import { createFind } from "./find.js";
 import { clearImages, loadImage } from "./images.js";
+import { createReference } from "./reference.js";
 import { createToc } from "./toc.js";
 import { initTheme } from "./theme.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -58,6 +59,12 @@ const toc = createToc({
     { wrap: el.wrap, root: el.editor, selector: ".ln.h" },
     { wrap: el.previewWrap, root: el.preview, selector: "h1, h2, h3, h4, h5, h6" },
   ],
+  tick: () => isTauri && invoke("haptic_tick"),
+});
+
+createReference({
+  stage: document.querySelector(".stage"),
+  editorWrap: el.wrap,
   tick: () => isTauri && invoke("haptic_tick"),
 });
 
