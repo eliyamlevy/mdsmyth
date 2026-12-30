@@ -173,8 +173,36 @@
 .source .note { flex: 1; }
 .ticket pre { margin: 0; padding: 10px 12px; background: var(--code-bg); border: 1px solid var(--soft); border-radius: 8px; font: 12px/1.55 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.child { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--soft); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.parent-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 6px 0 10px;
+  padding: 7px 12px;
+  background: var(--chrome);
+  border: 1px solid var(--soft);
+  border-radius: 8px;
+  color: var(--link);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.parent-link:hover { border-color: var(--dash); }
+.parent-link .note { flex: none; }
+
+/* The box listing an epic's tickets, or a ticket's sub-tickets. */
+.ticket .children { margin: 14px 0 18px; padding: 12px 14px 4px; background: var(--chrome); border: 1px solid var(--soft); border-radius: 10px; }
+.children h3 { display: flex; justify-content: space-between; align-items: baseline; }
+.children h3 .note { font-weight: 400; }
+.children .meter { height: 6px; margin: 0 0 8px; border-radius: 3px; }
+.child { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--soft); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .child:hover { background: var(--hover); }
+.child-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.child .note { flex: none; }
+.child .mark { color: var(--muted); }
+.child.finished .mark { color: var(--h3); }
+.child.finished .child-title { color: var(--muted); }
 
 .comment { margin-bottom: 10px; padding: 9px 12px; border: 1px solid var(--soft); border-radius: 8px; }
 .comment-head { display: flex; gap: 10px; margin-bottom: 4px; color: var(--muted); font-size: 12px; }

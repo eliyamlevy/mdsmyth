@@ -146,7 +146,9 @@ tickets; opening a folder does not change anything in it.
 - **Open a ticket** by clicking it. Edit its text, tick its checklist, and add
   comments. **Show Markdown** reveals the file behind it.
 - **Break up a ticket** with **+ Sub-ticket** on its page, or choose a Parent on an
-  existing ticket. Sub-tickets have their own status and can have their own.
+  existing ticket. The board shows only the parent, with how many of its
+  sub-tickets are done; open it to see the list. A sub-ticket links back to its
+  parent.
 - **Leave work open-ended** by ticking **No due date** on its page.
 - **Delete a ticket or epic** from its page. The file goes to the Trash, and an
   epic's tickets and a ticket's sub-tickets stay on the board.
