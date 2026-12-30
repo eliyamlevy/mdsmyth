@@ -14,6 +14,8 @@ track work on a board where every ticket is a Markdown file.
 - [Using mdsmyth](#using-mdsmyth)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Boards](#boards)
+- [Running code](#running-code)
+- [Vim mode](#vim-mode)
 - [Themes](#themes)
 - [Your data](#your-data)
 - [Development](#development)
@@ -93,6 +95,9 @@ xcode-select --install
 Then install [Node.js](https://nodejs.org) 18 or newer, and Rust from
 [rustup.rs](https://rustup.rs). Open a new terminal afterwards.
 
+[Docker](https://www.docker.com/products/docker-desktop/) is optional, and only
+needed for [running code blocks](#running-code).
+
 ### 2. Get the code and install packages
 
 ```bash
@@ -126,7 +131,8 @@ everything. The app is written to
 - **Follow a link** by clicking it. A linked Markdown file replaces the current
   page (`Shift`-click for a new tab), and web links open in your browser. In Edit
   mode, `Option`-click a link to place the cursor in it instead.
-- **Rearrange tabs** by dragging them. `Esc` cancels a drag.
+- **Rearrange tabs** by dragging them. `Esc` cancels a drag. A tab with a small
+  column icon is a board.
 - **Jump around** with the pins on the right edge: one per heading, longer for
   bigger headings. Click one, or drag along them.
 
@@ -171,11 +177,15 @@ there is none.
 - **Set up columns** with **Columns**: add, rename, reorder or remove them, and
   pick the one that counts as done. Tickets with no matching column are listed
   under Unsorted.
-- **Group tickets** with an epic. Click one or more above the board to show
-  only their tickets, or an epic's arrow to open it. Epics that do not fit on one
-  row are behind a **more** button.
+- **Group tickets** with **+ Epic**, then choose the epic on a ticket's page. An
+  epic's arrow opens its own page.
+- **Filter by epic** by clicking one or more above the board; click again to turn
+  one off, or **Show all** to clear them. New tickets go into the epic you clicked
+  last. Epics that do not fit on one row are behind a **more** button.
 - **Mark a ticket as blocked** with Blocked by. Its card shows what it is waiting
   on until that ticket is done.
+- **See what changed** under History on a ticket's page, with the time of each
+  change and the text before and after an edit.
 - **Save an edit** to a ticket's text with **Save**, `⌘S` or `⌘Return`.
 
 Cards are sorted by priority, then due date.
@@ -297,8 +307,8 @@ state in `~/Library/Application Support/com.eliyam.mdsmyth/`:
 | `settings.json` | Theme choice, color changes and saved themes |
 | `session.json` | Open tabs and boards, and any unsaved text in document tabs |
 
-The app also remembers, in its web view storage, the last board you opened and
-whether the reference sheet is open. A board's own comments and history are kept
+The app also remembers, in its web view storage, the last board you opened,
+whether Vim mode is on and whether the reference sheet is open. A board's own comments and history are kept
 in its folder, not here.
 
 Deleting these files resets the app. Note that `session.json` holds unsaved text
@@ -320,8 +330,9 @@ and a sample board. Opening and saving files needs the app.
 
 The frontend is plain JavaScript bundled by [Vite](https://vitejs.dev), with
 [marked](https://marked.js.org) and
-[DOMPurify](https://github.com/cure53/DOMPurify) for Preview. The native side is
-a small Rust program for file access, menus and haptics.
+[DOMPurify](https://github.com/cure53/DOMPurify) for Preview and
+[xterm.js](https://xtermjs.org) for the terminal. The native side is a small Rust
+program for file access, menus, haptics and running code in Docker.
 
 ```
 index.html          window layout
@@ -347,12 +358,13 @@ src/
   vim-ui.js         Vim cursor, keys and mode line
   theme.js          theme settings
   themes.js         theme colors and JSON format
-  styles.css        all styling
+  styles.css        styling for everything but boards
 src-tauri/
   src/lib.rs        native commands and menu bar
   src/board.rs      file access for boards
   src/runtime.rs    containers for running code
   tauri.conf.json   app configuration
+test/               tests for boards and the Vim engine
 ```
 
 Test the board's file handling and the Vim engine with
