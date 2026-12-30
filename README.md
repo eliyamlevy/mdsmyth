@@ -24,11 +24,12 @@ Read your notes rendered, or edit them with the formatting applied as you type.
 - Rendered **Preview** with tables, task lists, code blocks and local images
 - **Edit** mode that formats Markdown live and keeps the symbols, dimmed
 - A folding Markdown reference sheet while you edit
+- Optional [Vim mode](#vim-mode) that reads mappings from your vimrc
 - Find in page and zoom that is remembered per tab
 
 **Getting around**
 
-- Tabs, with Back and Forward history in each
+- Tabs you can drag to reorder, with Back and Forward history in each
 - Links between Markdown files open inside the app
 - A table of contents rail that leans toward your pointer, with trackpad haptics
 
@@ -123,12 +124,40 @@ everything. The app is written to
 | Next / previous tab | `⌃Tab` / `⌃⇧Tab` |
 | Back / Forward | `⌘[` / `⌘]` |
 | Edit / Preview | `⌘E` |
+| Vim mode on / off | `⇧⌘V` |
 | Find | `⌘F` |
 | Find next / previous | `⌘G` / `⇧⌘G` |
 | Zoom in / out / reset | `⌘=` / `⌘-` / `⌘0` |
 | Undo / Redo | `⌘Z` / `⇧⌘Z` |
 | Settings | `⌘,` |
 | Quit | `⌘Q` |
+
+## Vim mode
+
+Press `⇧⌘V` (or **View → Toggle Vim Mode**). The mode shows in the status bar,
+and the setting is remembered.
+
+- **Modes:** normal, insert, visual and visual line
+- **Motions:** `h j k l w b e W B E 0 ^ $ gg G { } % f F t T ; ,` with counts
+- **Editing:** `d c y > <` with motions and text objects (`iw`, `a"`, `i(` …),
+  `x s D C Y p P r J ~ o O . u Ctrl+r`
+- **Search and commands:** `/ ? n N`, `:w :q :q! :wq :x` and `:<line number>`
+- **Preview:** `j k gg G Ctrl+d Ctrl+u` scroll
+
+It is a subset of Vim: there are no named registers, marks, macros, blockwise
+selection or `:s` substitution.
+
+### Your vimrc
+
+The first of `~/.vimrc`, `~/.vim/vimrc` and `~/.config/nvim/init.vim` is read
+when Vim mode is on. Vimscript is never run. These are applied:
+
+- `map`, `nmap`, `vmap`, `xmap`, `imap` and their `noremap` forms
+- `let mapleader`
+- `set ignorecase`, `smartcase`, `shiftwidth`, `tabstop`, `expandtab`
+
+Everything else is skipped, including plugins, functions, `if` blocks and
+`init.lua`.
 
 ## Themes
 
@@ -193,9 +222,13 @@ src/
   markdown.js       live formatting in Edit mode
   links.js          resolving links and image paths
   images.js         loading local images
+  tab-drag.js       dragging tabs to reorder them
   find.js           find in page
   toc.js            table of contents rail
   reference.js      Markdown reference sheet
+  vim.js            Vim engine
+  vimrc.js          reading vimrc mappings and settings
+  vim-ui.js         Vim cursor, keys and mode line
   theme.js          theme settings
   themes.js         theme colors and JSON format
   styles.css        all styling
@@ -204,8 +237,8 @@ src-tauri/
   tauri.conf.json   app configuration
 ```
 
-There are no automated tests yet. Please try changes in the running app before
-committing them.
+Test the Vim engine with `node --test test/vim.test.js`. The rest has no
+automated tests, so try changes in the running app before committing them.
 
 ## Known limitations
 

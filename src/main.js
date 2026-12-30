@@ -11,7 +11,9 @@ import { classifyLink, localImagePath, slugify } from "./links.js";
 import { createFind } from "./find.js";
 import { clearImages, loadImage } from "./images.js";
 import { createReference } from "./reference.js";
+import { createTabDrag } from "./tab-drag.js";
 import { createToc } from "./toc.js";
+import { createVimUi } from "./vim-ui.js";
 import { initTheme } from "./theme.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -335,6 +337,7 @@ function setMode(mode) {
     t.caret = getSelectionOffsets() || t.caret;
     t.scroll = el.wrap.scrollTop;
   }
+  vim.leave();
   viewMode = t.mode = mode;
   showView();
   if (mode === "edit") {
@@ -342,6 +345,7 @@ function setMode(mode) {
     setSelectionOffsets(t.caret);
     el.wrap.scrollTop = t.scroll;
   }
+  vim.arrive();
 }
 
 // ---------- Tabs ----------
@@ -408,6 +412,7 @@ async function openFileDialog() {
 }
 
 function activate(id) {
+  vim.leave(); // while the old tab is still the active one
   const prev = active();
   if (prev && viewMode === "edit") {
     prev.caret = getSelectionOffsets() || prev.caret;
@@ -442,6 +447,7 @@ function activate(id) {
     setSelectionOffsets(t.caret);
     el.wrap.scrollTop = t.scroll;
   }
+  vim.arrive();
 }
 
 function showEmpty() {
@@ -455,10 +461,10 @@ function showEmpty() {
   updateChrome();
 }
 
-async function closeTab(id) {
+async function closeTab(id, { force = false } = {}) {
   const t = tabs.find((x) => x.id === id);
   if (!t) return;
-  if (isDirty(t)) {
+  if (isDirty(t) && !force) {
     const discard = await ask(`"${t.name}" has changes that have not been saved.`, {
       title: "Discard unsaved changes?",
       kind: "warning",
@@ -510,6 +516,13 @@ function renderTabs() {
   if (current) current.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 
+createTabDrag({
+  strip: el.tabs,
+  keepFocus: el.editor,
+  // The session is written from this array, so the new order is remembered.
+  onMove: (from, to) => tabs.splice(to, 0, ...tabs.splice(from, 1)),
+});
+
 function updateChrome() {
   const t = active();
   el.back.disabled = !t?.back.length;
@@ -550,7 +563,7 @@ function onEdited() {
   if (text === t.text) return;
 
   const now = Date.now();
-  if (now - t.lastEdit > COALESCE_MS || t.undo.length === 0) {
+  if (!t.group && (now - t.lastEdit > COALESCE_MS || t.undo.length === 0)) {
     t.undo.push({ text: t.text, caret: t.caret });
     if (t.undo.length > UNDO_LIMIT) t.undo.shift();
   }
@@ -559,12 +572,14 @@ function onEdited() {
 
   t.text = text;
   t.caret = caret || { start: text.length, end: text.length };
+  t.scroll = el.wrap.scrollTop; // stay where the user is, not where they were
   paint(t, t.caret);
   renderTabs();
   updateChrome();
 }
 
 function undo() {
+  endGroup();
   const t = active();
   if (!t || t.undo.length === 0) return;
   t.redo.push({ text: t.text, caret: getSelectionOffsets() || t.caret });
@@ -573,6 +588,7 @@ function undo() {
 }
 
 function redo() {
+  endGroup();
   const t = active();
   if (!t || t.redo.length === 0) return;
   t.undo.push({ text: t.text, caret: getSelectionOffsets() || t.caret });
@@ -582,6 +598,7 @@ function redo() {
 
 function restore(t, snap) {
   t.lastEdit = 0;
+  if (viewMode === "edit") t.scroll = el.wrap.scrollTop;
   t.text = snap.text;
   t.caret = snap.caret;
   paint(t, snap.caret);
@@ -811,6 +828,71 @@ async function requestQuit() {
   await invoke("exit_app");
 }
 
+// ---------- Vim mode ----------
+
+/** End the undo step that a Vim command or insert session opened. */
+function endGroup() {
+  const t = active();
+  if (!t?.group) return;
+  if (t.group.text !== t.text) {
+    t.undo.push(t.group);
+    if (t.undo.length > UNDO_LIMIT) t.undo.shift();
+    t.redo = [];
+  }
+  t.group = null;
+  t.lastEdit = 0;
+}
+
+const caretNow = () => getSelectionOffsets() || active()?.caret || { start: 0, end: 0 };
+
+function select(start, end) {
+  const t = active();
+  if (!t) return;
+  t.caret = { start, end };
+  setSelectionOffsets(t.caret);
+}
+
+const vim = createVimUi({
+  editor: el.editor,
+  wrap: el.wrap,
+  preview: el.previewWrap,
+  label: $("st-vim"),
+  readVimrc: async () => (isTauri ? invoke("read_vimrc") : null),
+  host: {
+    text: () => active()?.text ?? "",
+    selection: caretNow,
+    select,
+    checkpoint() {
+      const t = active();
+      if (t) t.group ??= { text: t.text, caret: caretNow() };
+    },
+    edit(text, caret) {
+      const t = active();
+      if (!t || text === t.text) return select(caret, caret);
+      t.text = text;
+      t.caret = { start: caret, end: caret };
+      t.scroll = el.wrap.scrollTop;
+      paint(t, t.caret);
+      renderTabs();
+      updateChrome();
+    },
+    endGroup,
+    undo,
+    redo,
+    halfPage: () => Math.max(1, Math.floor(el.wrap.clientHeight / 2 / parseFloat(getComputedStyle(el.editor).lineHeight))),
+    copy: (str) => navigator.clipboard?.writeText(str).catch(() => {}),
+    async command(name) {
+      const t = active();
+      if (!t) return;
+      if (name === "w") return saveActive();
+      if (name === "q") return closeTab(t.id);
+      if (name === "q!") return closeTab(t.id, { force: true });
+      // :wq and :x close only once the save has succeeded.
+      if (!isDirty(t) || (await saveTab(t))) closeTab(t.id);
+    },
+  },
+});
+
 // ---------- Events ----------
 
 el.editor.addEventListener("keydown", (e) => {
@@ -819,7 +901,7 @@ el.editor.addEventListener("keydown", (e) => {
     insertAtCaret(enterText());
   } else if (e.key === "Tab" && !e.shiftKey) {
     e.preventDefault();
-    insertAtCaret("  ");
+    insertAtCaret(vim.indent);
   }
 });
 
@@ -827,6 +909,7 @@ el.editor.addEventListener("paste", (e) => {
   e.preventDefault();
   const text = (e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n");
   insertAtCaret(text);
+  if (vim.on) vim.arrive();
 });
 
 el.editor.addEventListener("compositionstart", () => (composing = true));
@@ -937,11 +1020,12 @@ const menuActions = {
   zoom_out: () => zoomBy(-1),
   zoom_reset: () => zoomBy(0),
   find: () => find.open(),
+  vim: () => vim.toggle(),
   find_next: () => find.step(1),
   find_previous: () => find.step(-1),
   quit: () => requestQuit(),
-  undo: () => undo(),
-  redo: () => redo(),
+  undo: () => { vim.leave(); undo(); vim.arrive(); },
+  redo: () => { vim.leave(); redo(); vim.arrive(); },
 };
 
 if (isTauri) {
@@ -956,6 +1040,14 @@ if (isTauri) {
     }
   });
 } else {
+  // The native menu owns this shortcut in the app.
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "v") {
+      e.preventDefault();
+      vim.toggle();
+    }
+  });
+
   // Browser preview (no native shell): open a sample so the editor can be seen.
   newTab(
     "# Hello, mdsmyth\n\nThis is **live** Markdown with *formatting applied* as you type.\n\n## Lists\n\n- A bullet with `inline code`\n- Another with a [link](https://example.com)\n\n> A block quote\n\n```js\nconst x = 1;\n```\n",
@@ -976,6 +1068,7 @@ if (isTauri) {
   getCurrentWindow().onFocusChanged(({ payload: focused }) => {
     if (!focused) return;
     clearImages();
+    vim.reload();
     if (viewMode === "preview" && el.preview.querySelector("img")) renderPreview();
     checkDisk();
   });

@@ -109,6 +109,18 @@ body {
   z-index: 1;
 }
 
+.tabs.reordering .tab { cursor: grabbing; }
+.tabs.reordering .tab:not(.dragging) { transition: transform 0.15s ease; }
+
+.tab.dragging {
+  position: relative;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs.reordering .tab:not(.dragging) { transition: none; }
+}
+
 .tab-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -867,4 +879,22 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .ref, .ref-paper { transition: none; }
+}
+
+/* ---------- Vim mode ---------- */
+
+.editor.vim-block { caret-color: transparent; }
+
+.vim-cursor {
+  position: absolute;
+  z-index: 2;
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+#st-vim {
+  font-family: ui-monospace, Menlo, monospace;
+  color: var(--ink);
+  white-space: pre;
 }
