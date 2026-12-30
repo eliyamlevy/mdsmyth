@@ -1,5 +1,8 @@
 /* The board and its ticket pages. Colors come from the theme. */
 
+.tab-icon { flex: none; display: flex; color: var(--h2); }
+.tab-icon svg { width: 13px; height: 13px; fill: currentColor; }
+
 .board-wrap {
   position: absolute;
   inset: 0;
@@ -53,7 +56,21 @@
   border: 1px solid var(--soft);
   border-radius: 8px;
 }
-.epic.on { border-color: var(--line); box-shadow: 0 0 0 1px var(--line); }
+.epics [hidden] { display: none; }
+.epic { max-width: 100%; }
+.epic .epic-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.epic > button:first-child { min-width: 0; }
+.more-epics { padding: 6px 8px; border: 0; background: none; color: var(--link); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.more-epics:hover { text-decoration: underline; }
+.epic.on {
+  background: color-mix(in srgb, var(--epic) 24%, var(--panel));
+  border-color: var(--epic);
+  box-shadow: 0 0 0 1px var(--epic);
+}
+.epic.on button { color: var(--ink); }
+.epic.on button:hover { background: color-mix(in srgb, var(--epic) 16%, transparent); }
+.epic.on .epic-open { border-left-color: var(--epic); }
+.epic.on .meter { background: var(--dash); }
 .epic button { padding: 6px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .epic button:hover { background: var(--hover); }
 .epic .epic-open { padding: 6px 9px; border-left: 1px solid var(--soft); border-radius: 0 7px 7px 0; font-size: 15px; }

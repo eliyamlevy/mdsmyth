@@ -565,6 +565,18 @@ async function closeTab(id) {
   }
 }
 
+/** Three columns of different heights, to tell a board's tab from a file's. */
+function boardIcon() {
+  const icon = document.createElement("span");
+  icon.className = "tab-icon";
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", "Board");
+  icon.innerHTML =
+    '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="3" height="12" rx="1"/>' +
+    '<rect x="5.5" y="1" width="3" height="7" rx="1"/><rect x="10" y="1" width="3" height="10" rx="1"/></svg>';
+  return icon;
+}
+
 function renderTabs() {
   el.tabs.replaceChildren();
   for (const t of tabs) {
@@ -590,6 +602,7 @@ function renderTabs() {
     };
 
     tab.append(name, dirty, close);
+    if (t.board) tab.prepend(boardIcon());
     tab.onclick = () => activate(t.id);
     el.tabs.append(tab);
   }

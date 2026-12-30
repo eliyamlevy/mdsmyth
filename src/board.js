@@ -70,7 +70,8 @@ export function createBoard(store, app) {
   const name = store.folder.split("/").filter(Boolean).pop() || "Board";
 
   let page = null; // path of the open ticket or epic
-  let filter = null; // file name of the epic being shown
+  const filter = new Set(); // file names of the epics being shown; empty shows everything
+  let allEpics = false; // whether the row of epics is opened out
   let adding = null; // a column key, or "epic:"
   let failure = "";
   let loaded = false;
@@ -90,6 +91,7 @@ export function createBoard(store, app) {
   const statusName = (s) => T.columnOf(s, state.columns)?.name || s || "Unsorted";
   const titleOf = (list, ref) => byName(list, ref)?.title || ref;
   const epicColor = (e) => `var(--${EPIC_COLORS[state.epics.indexOf(e) % EPIC_COLORS.length]})`;
+  const chosenEpics = () => [...filter].map((f) => byName(state.epics, f)).filter(Boolean);
   const ticketsIn = (epic) => state.tickets.filter((t) => byName(state.epics, t.epic) === epic);
   const parentOf = (t) => {
     const parent = byName(state.tickets, t.parent);
@@ -278,7 +280,7 @@ export function createBoard(store, app) {
     edits.delete(t.path);
     comments.delete(t.path);
     for (const c of t.comments) commentEdits.delete(c.id);
-    if (filter === t.name) filter = null;
+    if (t.kind === "epic") filter.delete(t.name);
     if (page === t.path) page = null;
     render();
     app.draftChanged();
@@ -486,7 +488,9 @@ export function createBoard(store, app) {
   }
 
   function boardView() {
-    const shown = carded((t) => !filter || byName(state.epics, t.epic)?.name === filter).sort(T.byUrgency);
+    const chosen = chosenEpics();
+    const shown = carded((t) => !chosen.length || chosen.includes(byName(state.epics, t.epic))).sort(T.byUrgency);
+    const newest = chosen.at(-1); // new tickets go in the epic picked last
     const columns = [...state.columns];
     const unsorted = carded().some((t) => !T.columnOf(t.status, state.columns));
     if (unsorted) columns.unshift({ key: null, name: "Unsorted" });
@@ -515,16 +519,16 @@ export function createBoard(store, app) {
           const done = all.filter(isDone).length;
           return h(
             "span",
-            { class: `epic${filter === e.name ? " on" : ""}` },
+            { class: `epic${filter.has(e.name) ? " on" : ""}`, style: `--epic:${epicColor(e)}` },
             h(
               "button",
               {
                 type: "button",
-                "aria-pressed": String(filter === e.name),
+                "aria-pressed": String(filter.has(e.name)),
                 "data-key": `epic ${e.path}`,
-                title: "Show only this epic",
+                title: filter.has(e.name) ? "Stop showing this epic" : "Show this epic’s tickets",
                 onclick: () => {
-                  filter = filter === e.name ? null : e.name;
+                  if (!filter.delete(e.name)) filter.add(e.name);
                   render();
                 },
               },
@@ -534,6 +538,21 @@ export function createBoard(store, app) {
             h("button", { type: "button", class: "epic-open", "aria-label": `Open ${e.title}`, title: "Open epic", "data-key": `card ${e.path}`, onclick: () => open(e.path) }, "›")
           );
         }),
+        h("button", {
+          type: "button",
+          class: "more-epics",
+          "data-key": "more-epics",
+          "aria-expanded": String(allEpics),
+          onclick: () => {
+            allEpics = !allEpics;
+            render();
+          },
+        }),
+        chosen.length > 0 &&
+          button("Show all", () => {
+            filter.clear();
+            render();
+          }, { title: "Show tickets from every epic" }),
         adding === "epic:"
           ? addBox("Name the epic, then Return", async (title) => {
               await store.createEpic(title);
@@ -560,8 +579,8 @@ export function createBoard(store, app) {
               c.key && h("button", { type: "button", "aria-label": `New ticket in ${c.name}`, title: "New ticket", onclick: () => startAdding(c.key) }, "+")
             ),
             c.key && adding === c.key &&
-              addBox("Name the ticket, then Return", (title) =>
-                store.createTicket(title, { status: c.key, epic: filter || "" })
+              addBox(newest ? `New ticket in ${newest.title}` : "Name the ticket, then Return", (title) =>
+                store.createTicket(title, { status: c.key, epic: newest?.name || "" })
               ),
             list.map(card)
           );
@@ -938,6 +957,40 @@ export function createBoard(store, app) {
 
   // ---------- Drawing ----------
 
+  /**
+   * Keep the epics to one row, with a button for the ones that do not fit.
+   * Runs after drawing, since only then are the widths known.
+   */
+  function fitEpics() {
+    const row = root.querySelector(".epics");
+    const width = row?.clientWidth;
+    if (!width) return; // not on screen
+    const more = row.querySelector(".more-epics");
+    const epics = [...row.querySelectorAll(".epic")];
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    const size = (nodes) => nodes.reduce((sum, n) => sum + n.offsetWidth + gap, 0);
+    for (const n of epics) n.hidden = false;
+    more.hidden = true;
+    const others = [...row.children].filter((n) => n !== more && !epics.includes(n));
+    if (size([...epics, ...others]) - gap <= width) return;
+
+    more.hidden = false;
+    more.textContent = "See less";
+    if (allEpics) return;
+    // Measured with its longest possible label, so the row cannot overflow.
+    more.textContent = `${epics.length} more (${epics.length} selected)`;
+    let room = width + gap - size([...others, more]);
+    let fits = 0;
+    while (fits < epics.length && (room -= epics[fits].offsetWidth + gap) >= 0) fits++;
+    fits = Math.max(1, fits);
+    const rest = epics.slice(fits);
+    for (const n of rest) n.hidden = true;
+    const on = rest.filter((n) => n.classList.contains("on")).length;
+    more.textContent = `${rest.length} more${on ? ` (${on} selected)` : ""}`;
+    more.hidden = !rest.length;
+  }
+  new ResizeObserver(fitEpics).observe(root);
+
   /** Redraw, leaving the keyboard focus, caret and scroll where they were. */
   function render() {
     if (drag.active()) return; // drawn again when the drag ends
@@ -958,6 +1011,7 @@ export function createBoard(store, app) {
       );
     } else root.replaceChildren(...(t ? pageView(t) : boardView()).flat().filter(Boolean));
 
+    fitEpics();
     const columns = root.querySelector(".columns");
     if (columns) columns.scrollLeft = across;
     if (root.parentElement) root.parentElement.scrollTop = scroll;

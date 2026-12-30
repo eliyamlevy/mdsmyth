@@ -155,8 +155,8 @@ tickets; opening a folder does not change anything in it.
 - **Set up columns** with **Columns**: add, rename, reorder or remove them, and
   pick the one that counts as done. Tickets with no matching column are listed
   under Unsorted.
-- **Group tickets** with an epic. Click one above the board to filter by it, or
-  its arrow to open it.
+- **Group tickets** with an epic. Click one or more above the board to show
+  only their tickets, or an epic's arrow to open it.
 
 Cards are sorted by priority, then due date.
 
