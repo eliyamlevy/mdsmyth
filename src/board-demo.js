@@ -21,7 +21,7 @@ export function demoIo(folder) {
   const vim = (s, x) => `status: ${s}\npriority: medium\nepic: better-editing.md\ntags: [editor]\n---\n# Vim mode\n\nOptional **Vim keys** in Edit mode. See [the build](sign-build.md).\n\n- [x] Motions\n- [${x}] Visual mode\n- [ ] Update README\n`;
   add("tickets", "vim-mode.md", "t2", 8, [[8, vim("backlog", " ")], [5, vim("started", " ")], [1, vim("started", "x")]]);
   add("tickets", "publish.md", "t3", 9, [[9, "status: review\npriority: high\nepic: first-release.md\nblocked_by: sign-build.md\n---\n# Publish first release\n"]]);
-  io.put(`${folder}/tickets/finder.md`, "# Open files from Finder\n\nNo status yet.\n");
+  io.put(`${folder}/tickets/finder.md`, "---\nparent: vim-mode.md\n---\n# Open files from Finder\n\nNo status yet.\n");
   io.put(`${folder}/comments/t2.md`, `<!-- comment ${ago(2)} c1 -->\nVisual line mode works *too*.\n`);
   return io;
 }

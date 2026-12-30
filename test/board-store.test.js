@@ -116,7 +116,7 @@ test("deleting an epic keeps its tickets and clears their links", async () => {
   const epic = await store.createEpic("Big");
   const a = await store.createTicket("A", { status: "backlog", epic: "big.md" });
   const b = await store.createTicket("B", { status: "backlog", epic: "other.md" });
-  assert.deepEqual(store.linksTo(epic).map((t) => t.path), [a]);
+  assert.deepEqual(store.linksTo(epic).map((l) => l.ticket.path), [a]);
   await store.remove(epic);
   assert.equal(store.find(epic), undefined);
   assert.equal(io.text(epic), null);
@@ -142,4 +142,18 @@ test("nothing is unlinked if the file cannot be deleted", async () => {
   };
   await assert.rejects(store.remove(epic), /no/);
   assert.match(io.text(a), /epic: big\.md/);
+});
+
+test("deleting a parent keeps its sub-tickets and clears every link to it", async () => {
+  const { io, store } = await setup({});
+  const top = await store.createTicket("Top", { status: "backlog" });
+  const sub = await store.createTicket("Sub", { status: "backlog", parent: "top.md" });
+  const below = await store.createTicket("Below", { status: "backlog", parent: "sub.md" });
+  await store.update(sub, (t) => setField(t, "blocked_by", "top"));
+  assert.equal(store.find(sub).parent, "top.md");
+  assert.deepEqual(store.linksTo(top)[0].fields, ["parent", "blocked_by"]);
+  await store.remove(top);
+  assert.ok(!/parent|blocked_by/.test(io.text(sub)));
+  assert.equal(store.find(below).parent, "sub.md");
+  assert.deepEqual(store.find(sub).events.at(-1).changes.map((c) => c.field), ["Parent", "Blocked by"]);
 });

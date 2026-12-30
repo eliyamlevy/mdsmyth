@@ -114,6 +114,7 @@ export function parseTicket(text, name) {
     priority: Math.max(0, priority),
     epic: getField(text, "epic"),
     due: /^\d{4}-\d\d-\d\d$/.test(due) ? due : "",
+    parent: getField(text, "parent"),
     blockedBy: getField(text, "blocked_by"),
     tags: getList(text, "tags"),
     created: getField(text, "created"),
@@ -158,11 +159,12 @@ export function setTask(text, n, done) {
   return front + lines.join("\n");
 }
 
-export function newTicketText({ title, id, created, status, epic }) {
+export function newTicketText({ title, id, created, status, epic, parent }) {
   let text = "";
   text = setField(text, "id", id);
   text = setField(text, "status", status);
   text = setField(text, "epic", epic);
+  text = setField(text, "parent", parent);
   text = setField(text, "created", created);
   return `${text}# ${title.replace(/\s+/g, " ").trim()}\n`;
 }
@@ -207,6 +209,7 @@ export function diff(before, after, name) {
   compare("Status", a.status, b.status);
   compare("Priority", PRIORITIES[a.priority], PRIORITIES[b.priority]);
   compare("Epic", a.epic, b.epic);
+  compare("Parent", a.parent, b.parent);
   compare("Due", a.due, b.due);
   compare("Blocked by", a.blockedBy, b.blockedBy);
   compare("Tags", a.tags.join(", "), b.tags.join(", "));

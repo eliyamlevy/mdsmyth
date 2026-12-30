@@ -111,6 +111,7 @@
 .card > span { display: block; }
 .card .warn, .ticket .warn { color: var(--code); }
 .card .card-title { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.card .card-parent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; color: var(--text2); }
 .card .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; white-space: nowrap; margin-top: 6px; }
 .card-foot > :first-child { flex: 1; }

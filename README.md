@@ -145,9 +145,11 @@ tickets; opening a folder does not change anything in it.
 - **Move a ticket** by dragging its card, or with Status on its page.
 - **Open a ticket** by clicking it. Edit its text, tick its checklist, and add
   comments. **Show Markdown** reveals the file behind it.
+- **Break up a ticket** with **+ Sub-ticket** on its page, or choose a Parent on an
+  existing ticket. Sub-tickets have their own status and can have their own.
 - **Leave work open-ended** by ticking **No due date** on its page.
 - **Delete a ticket or epic** from its page. The file goes to the Trash, and an
-  epic's tickets stay on the board.
+  epic's tickets and a ticket's sub-tickets stay on the board.
 - **Set up columns** with **Columns**: add, rename, reorder or remove them, and
   pick the one that counts as done. Tickets with no matching column are listed
   under Unsorted.
@@ -171,6 +173,7 @@ A ticket looks like this. Every field is optional:
 status: started
 priority: high
 epic: first-release.md
+parent: better-editing-tools.md
 due: 2027-01-12
 blocked_by: sign-build.md
 tags: [editor]
@@ -184,7 +187,7 @@ What needs doing.
 ```
 
 The first change adds an `id`, which ties the file to its comments and history, so
-renaming the file keeps them. `epic` and `blocked_by` refer to file names, so
+renaming the file keeps them. `epic`, `parent` and `blocked_by` refer to file names, so
 those links do need updating after a rename. Edits made outside the board appear
 in the history as one entry, the next time the board is shown.
 

@@ -91,6 +91,20 @@ export function createBoard(store, app) {
   const titleOf = (list, ref) => byName(list, ref)?.title || ref;
   const epicColor = (e) => `var(--${EPIC_COLORS[state.epics.indexOf(e) % EPIC_COLORS.length]})`;
   const ticketsIn = (epic) => state.tickets.filter((t) => byName(state.epics, t.epic) === epic);
+  const parentOf = (t) => {
+    const parent = byName(state.tickets, t.parent);
+    return parent === t ? undefined : parent;
+  };
+  const subTickets = (t) => state.tickets.filter((c) => parentOf(c) === t);
+  /** Whether t is above other. Files can be edited into a loop, so watch for one. */
+  const isAbove = (t, other) => {
+    const seen = new Set();
+    for (let p = parentOf(other); p && !seen.has(p); p = parentOf(p)) {
+      if (p === t) return true;
+      seen.add(p);
+    }
+    return false;
+  };
   const blocker = (t) => {
     const other = byName(state.tickets, t.blockedBy);
     return other && !isDone(other) && !isDone(t) ? other : null;
@@ -142,7 +156,7 @@ export function createBoard(store, app) {
   function open(path) {
     page = path;
     showSource = allHistory = false;
-    choosingDue = null;
+    choosingDue = adding = null;
     render();
     root.parentElement?.scrollTo(0, 0);
     root.querySelector("[data-key=back]")?.focus({ preventScroll: true });
@@ -151,7 +165,7 @@ export function createBoard(store, app) {
 
   function back() {
     const from = page;
-    page = null;
+    page = adding = null;
     render();
     root.querySelector(`[data-key="card ${CSS.escape(from)}"]`)?.focus();
     app.draftChanged();
@@ -233,16 +247,18 @@ export function createBoard(store, app) {
 
   async function remove(t) {
     const links = store.linksTo(t.path);
-    const open = links.find((l) => app.hasUnsaved(l.path));
+    const open = links.map((l) => l.ticket).find((l) => app.hasUnsaved(l.path));
     if (open) {
       await app.showError("Unsaved changes", `"${open.name}" links to this and has unsaved changes in another tab. Save it there first.`);
       return;
     }
-    const effect = !links.length
-      ? ""
-      : t.kind === "epic"
-        ? ` ${links.length === 1 ? "Its ticket stays" : `Its ${links.length} tickets stay`} on the board, without an epic.`
-        : ` ${plural(links.length, "ticket")} will no longer be waiting on it.`;
+    const count = (field) => links.filter((l) => l.fields.includes(field)).length;
+    const stay = (n, what) =>
+      n ? ` ${n === 1 ? `Its ${what} stays` : `Its ${n} ${what}s stay`} on the board.` : "";
+    const effect =
+      stay(count("epic"), "ticket") +
+      stay(count("parent"), "sub-ticket") +
+      (count("blocked_by") ? ` ${plural(count("blocked_by"), "ticket")} will no longer be waiting on it.` : "");
     const yes = await app.ask(`The file goes to the Trash, so you can put it back from Finder.${effect}`, {
       title: `Delete the ${t.kind} “${t.title}”?`,
       kind: "warning",
@@ -304,6 +320,8 @@ export function createBoard(store, app) {
   function card(t) {
     const epic = byName(state.epics, t.epic);
     const blocked = blocker(t);
+    const parent = parentOf(t);
+    const subs = subTickets(t);
     const list = T.tasks(t.body);
     const due = t.due && !isDone(t);
     const total = due ? Math.max(DAY, new Date(t.due) - Date.parse(t.createdAt)) : 0;
@@ -318,6 +336,7 @@ export function createBoard(store, app) {
         onclick: () => open(t.path),
       },
       epic && epicName(epic),
+      parent && h("span", { class: "card-parent", title: `Part of ${parent.title}` }, `↳ ${parent.title}`),
       h("span", { class: "card-title" }, h("span", {}, t.title), bars(t.priority)),
       blocked && h("span", { class: "warn" }, `Waiting on ${blocked.title}`),
       due && meter(left, daysUntil(t.due) < 3 ? "var(--code)" : "var(--marker)"),
@@ -327,6 +346,7 @@ export function createBoard(store, app) {
         "span",
         { class: "card-foot" },
         h("span", { title: `In this column since ${stamp(t.since)}` }, `${daysIn(t)}d here`),
+        subs.length > 0 && h("span", {}, `${subs.filter(isDone).length}/${plural(subs.length, "sub-ticket")}`),
         t.comments.length > 0 && h("span", {}, plural(t.comments.length, "comment")),
         list.length > 0 && ring(list)
       )
@@ -600,6 +620,15 @@ export function createBoard(store, app) {
       ),
       choice("Epic", "epic", [["", "None"], ...state.epics.map((e) => [e.name, e.title])], epic ? epic.name : t.epic, field("epic")),
       choice(
+        "Parent", "parent",
+        [
+          ["", "None"],
+          ...state.tickets.filter((o) => o !== t && !isAbove(t, o)).map((o) => [o.name, o.title]),
+        ],
+        byName(state.tickets, t.parent)?.name ?? t.parent,
+        field("parent")
+      ),
+      choice(
         "Blocked by", "blocked",
         [["", "None"], ...state.tickets.filter((o) => o !== t).map((o) => [o.name, o.title])],
         other ? other.name : t.blockedBy,
@@ -748,6 +777,7 @@ export function createBoard(store, app) {
     const label = {
       Status: statusName,
       Epic: (v) => titleOf(state.epics, v),
+      Parent: (v) => titleOf(state.tickets, v),
       "Blocked by": (v) => titleOf(state.tickets, v),
     }[c.field] || ((v) => v);
     const show = (v) => (c.field === "Status" ? label(v) : v ? label(v) : "None");
@@ -791,7 +821,8 @@ export function createBoard(store, app) {
   function pageView(t) {
     const epic = t.kind === "ticket" && byName(state.epics, t.epic);
     const waiting = t.kind === "ticket" && blocker(t);
-    const children = t.kind === "epic" ? ticketsIn(t).sort(T.byUrgency) : [];
+    const parent = t.kind === "ticket" && parentOf(t);
+    const children = (t.kind === "epic" ? ticketsIn(t) : subTickets(t)).sort(T.byUrgency);
     const editing = edits.has(t.path);
     return [
       h(
@@ -820,6 +851,7 @@ export function createBoard(store, app) {
             h("pre", {}, t.text)
           ),
         epic && h("button", { type: "button", class: "plain", onclick: () => open(epic.path) }, epicName(epic)),
+        parent && h("button", { type: "button", class: "plain note", onclick: () => open(parent.path) }, `↳ Part of ${parent.title}`),
         t.kind === "epic" && h("span", { class: "note" }, "Epic"),
         !editing && h("h2", {}, t.title),
         h(
@@ -843,14 +875,31 @@ export function createBoard(store, app) {
                 root.querySelector("[data-key=body]")?.focus();
               }, { "data-key": "edit" }),
             ],
-        t.kind === "epic" &&
-          h(
+        h(
             "section",
             {},
-            h("h3", {}, `Tickets ${children.filter(isDone).length}/${children.length}`),
-            children.length ? null : h("p", { class: "note" }, "None yet. Choose this epic on a ticket to add it."),
+            h(
+              "h3",
+              {},
+              t.kind === "epic" ? "Tickets" : "Sub-tickets",
+              children.length > 0 && ` ${children.filter(isDone).length}/${children.length}`
+            ),
+            children.length > 0 && meter(children.filter(isDone).length / children.length, "var(--h3)"),
             children.map((c) =>
               h("button", { type: "button", class: "child", onclick: () => open(c.path) }, h("span", {}, c.title), h("span", { class: "note" }, statusName(c.status)))
+            ),
+            h(
+              "div",
+              { class: "row" },
+              adding === "child:"
+                ? addBox("Name the ticket, then Return", (title) =>
+                    store.createTicket(title, {
+                      status: state.columns[0].key,
+                      epic: t.kind === "epic" ? t.name : t.epic,
+                      parent: t.kind === "epic" ? "" : t.name,
+                    })
+                  )
+                : button(t.kind === "epic" ? "+ Ticket" : "+ Sub-ticket", () => startAdding("child:"), { "data-key": "add-child" })
             )
           ),
         commentList(t),
