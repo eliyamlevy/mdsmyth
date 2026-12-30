@@ -1,3 +1,5 @@
+mod runtime;
+
 use std::fs;
 use std::path::Path;
 
@@ -68,6 +70,7 @@ fn read_vimrc(app: AppHandle) -> Option<Vimrc> {
 
 #[tauri::command]
 fn exit_app(app: AppHandle) {
+    app.state::<runtime::Runtime>().stop();
     app.exit(0);
 }
 
@@ -210,7 +213,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, read_vimrc, exit_app])
+        .manage(runtime::Runtime::default())
+        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, read_vimrc, exit_app, runtime::runtime_status, runtime::terminal_run, runtime::terminal_write, runtime::terminal_drawn, runtime::terminal_resize, runtime::terminal_stop])
         .setup(|app| {
             let menu = build_menu(app.handle())?;
             app.set_menu(menu)?;

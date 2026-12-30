@@ -12,6 +12,7 @@ import { createFind } from "./find.js";
 import { clearImages, loadImage } from "./images.js";
 import { createReference } from "./reference.js";
 import { createTabDrag } from "./tab-drag.js";
+import { createTerminal } from "./terminal.js";
 import { createToc } from "./toc.js";
 import { createVimUi } from "./vim-ui.js";
 import { initTheme } from "./theme.js";
@@ -76,6 +77,13 @@ const find = createFind({
     { wrap: el.wrap, root: el.editor },
     { wrap: el.previewWrap, root: el.preview },
   ],
+});
+
+const terminal = createTerminal({
+  panel: $("terminal"),
+  showError: (title, text) => showError(title, text),
+  ask,
+  onClose: () => viewMode === "edit" && el.editor.focus(),
 });
 
 // ---------- Selection helpers (text offsets, so the caret survives re-renders) ----------
@@ -159,6 +167,7 @@ function renderPreview() {
   }
   imagesLoaded = Promise.all(loading);
   el.preview.replaceChildren(page);
+  if (isTauri) terminal.addButtons(el.preview);
 
   // Name each heading so "#section" links can find it. (A data attribute, not an
   // id, so a heading can never collide with the app's own element ids.)
@@ -1024,8 +1033,9 @@ const menuActions = {
   find_next: () => find.step(1),
   find_previous: () => find.step(-1),
   quit: () => requestQuit(),
-  undo: () => { vim.leave(); undo(); vim.arrive(); },
-  redo: () => { vim.leave(); redo(); vim.arrive(); },
+  // While typing in the terminal, these must not change the document behind it.
+  undo: () => { if (terminal.focused) return; vim.leave(); undo(); vim.arrive(); },
+  redo: () => { if (terminal.focused) return; vim.leave(); redo(); vim.arrive(); },
 };
 
 if (isTauri) {

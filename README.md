@@ -26,6 +26,7 @@ Read your notes rendered, or edit them with the formatting applied as you type.
 - A folding Markdown reference sheet while you edit
 - Optional [Vim mode](#vim-mode) that reads mappings from your vimrc
 - Find in page and zoom that is remembered per tab
+- [Run Go and Python](#running-code) code blocks in a sandboxed terminal
 
 **Getting around**
 
@@ -132,6 +133,25 @@ everything. The app is written to
 | Settings | `⌘,` |
 | Quit | `⌘Q` |
 
+## Running code
+
+In Preview, `go` and `python` code blocks have a **Run** button. It opens a
+terminal under the document, where you can type input and press `Ctrl+C`. When
+the program ends you get a shell in the same container. **×** stops everything;
+running another block replaces the current one.
+
+This needs [Docker](https://www.docker.com/products/docker-desktop/) to be
+running. The first run of each language downloads its image, after asking.
+
+Each run gets a new container, which is deleted afterwards. It has:
+
+- no network and no access to your files
+- an unprivileged user, and only temporary space to write in
+- at most 1 GB of memory, 2 CPUs, 256 processes and one hour
+
+Only the standard libraries are available. Go blocks must be complete programs,
+with `package main` and a `main` function.
+
 ## Vim mode
 
 Press `⇧⌘V` (or **View → Toggle Vim Mode**). The mode shows in the status bar,
@@ -224,6 +244,7 @@ src/
   images.js         loading local images
   tab-drag.js       dragging tabs to reorder them
   find.js           find in page
+  terminal.js       Run buttons and the terminal
   toc.js            table of contents rail
   reference.js      Markdown reference sheet
   vim.js            Vim engine
@@ -234,10 +255,12 @@ src/
   styles.css        all styling
 src-tauri/
   src/lib.rs        native commands and menu bar
+  src/runtime.rs    containers for running code
   tauri.conf.json   app configuration
 ```
 
-Test the Vim engine with `node --test test/vim.test.js`. The rest has no
+Test the Vim engine with `node --test test/vim.test.js`. With Docker running,
+test the code runner from `src-tauri` with `cargo test -- --include-ignored`. The rest has no
 automated tests, so try changes in the running app before committing them.
 
 ## Known limitations
