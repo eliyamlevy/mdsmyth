@@ -30,6 +30,9 @@ export function memoryIo(files = {}) {
       if ((disk.get(path)?.text ?? null) !== expected) throw new Error(CHANGED);
       put(path, text);
     },
+    trash: async (path) => {
+      if (!disk.delete(path)) throw new Error(`Could not move ${path} to the Trash.`);
+    },
     append: async (path, text) => put(path, (disk.get(path)?.text ?? "") + text),
   };
 }

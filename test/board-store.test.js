@@ -110,3 +110,36 @@ test("columns are saved in board.md", async () => {
   assert.equal(store.state.columns.length, 5);
   assert.match(io.text("/b/board.md"), /- later: Later/);
 });
+
+test("deleting an epic keeps its tickets and clears their links", async () => {
+  const { io, store } = await setup({});
+  const epic = await store.createEpic("Big");
+  const a = await store.createTicket("A", { status: "backlog", epic: "big.md" });
+  const b = await store.createTicket("B", { status: "backlog", epic: "other.md" });
+  assert.deepEqual(store.linksTo(epic).map((t) => t.path), [a]);
+  await store.remove(epic);
+  assert.equal(store.find(epic), undefined);
+  assert.equal(io.text(epic), null);
+  assert.ok(!io.text(a).includes("epic:"));
+  assert.match(io.text(b), /epic: other\.md/);
+  assert.deepEqual(store.find(a).events.at(-1).changes, [{ field: "Epic", from: "big.md", to: "" }]);
+});
+
+test("deleting a ticket unblocks the ones waiting on it", async () => {
+  const { io, store } = await setup({ "/b/tickets/b.md": "---\nblocked_by: a\n---\n# B\n" });
+  const a = await store.createTicket("A", { status: "backlog" });
+  await store.remove(a);
+  assert.deepEqual(store.state.tickets.map((t) => t.name), ["b.md"]);
+  assert.equal(store.find("/b/tickets/b.md").blockedBy, "");
+});
+
+test("nothing is unlinked if the file cannot be deleted", async () => {
+  const { io, store } = await setup({});
+  const epic = await store.createEpic("Big");
+  const a = await store.createTicket("A", { status: "backlog", epic: "big.md" });
+  io.trash = async () => {
+    throw new Error("no");
+  };
+  await assert.rejects(store.remove(epic), /no/);
+  assert.match(io.text(a), /epic: big\.md/);
+});

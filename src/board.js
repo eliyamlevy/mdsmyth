@@ -78,6 +78,7 @@ export function createBoard(store, app) {
   let showSource = false;
   let allHistory = false;
   let columnNote = "";
+  let choosingDue = null; // path of a ticket about to get a due date
 
   // Text not saved yet. Kept outside the DOM, so redrawing never loses it.
   const comments = new Map(); // path -> new comment
@@ -141,6 +142,7 @@ export function createBoard(store, app) {
   function open(path) {
     page = path;
     showSource = allHistory = false;
+    choosingDue = null;
     render();
     root.parentElement?.scrollTo(0, 0);
     root.querySelector("[data-key=back]")?.focus({ preventScroll: true });
@@ -227,6 +229,36 @@ export function createBoard(store, app) {
       cancelLabel: "Cancel",
     });
     if (yes) await run(() => store.deleteComment(t.path, c.id), t.path);
+  }
+
+  async function remove(t) {
+    const links = store.linksTo(t.path);
+    const open = links.find((l) => app.hasUnsaved(l.path));
+    if (open) {
+      await app.showError("Unsaved changes", `"${open.name}" links to this and has unsaved changes in another tab. Save it there first.`);
+      return;
+    }
+    const effect = !links.length
+      ? ""
+      : t.kind === "epic"
+        ? ` ${links.length === 1 ? "Its ticket stays" : `Its ${links.length} tickets stay`} on the board, without an epic.`
+        : ` ${plural(links.length, "ticket")} will no longer be waiting on it.`;
+    const yes = await app.ask(`The file goes to the Trash, so you can put it back from Finder.${effect}`, {
+      title: `Delete the ${t.kind} “${t.title}”?`,
+      kind: "warning",
+      okLabel: "Delete",
+      cancelLabel: "Cancel",
+    });
+    if (!yes) return;
+    await run(() => store.remove(t.path), t.path);
+    if (store.find(t.path)) return; // it could not be moved
+    edits.delete(t.path);
+    comments.delete(t.path);
+    for (const c of t.comments) commentEdits.delete(c.id);
+    if (filter === t.name) filter = null;
+    if (page === t.path) page = null;
+    render();
+    app.draftChanged();
   }
 
   const drag = createCardDrag({
@@ -550,6 +582,7 @@ export function createBoard(store, app) {
 
   function fields(t) {
     const field = (key) => (value) => set(t, (text) => T.setField(text, key, value));
+    const hasDue = Boolean(t.due) || choosingDue === t.path;
     const column = T.columnOf(t.status, state.columns);
     const statuses = state.columns.map((c) => [c.key, c.name]);
     if (!column) statuses.unshift([t.status, "Unsorted"]);
@@ -573,11 +606,13 @@ export function createBoard(store, app) {
         field("blocked_by")
       ),
       h(
-        "label",
-        {},
-        "Due",
-        h("input", {
+        "div",
+        { class: "due" },
+        h("span", {}, "Due"),
+        // An empty date box can show today's date, so it is left out instead.
+        hasDue && h("input", {
           type: "date",
+          "aria-label": "Due date",
           value: t.due,
           "data-key": "due",
           onchange: (e) => {
@@ -585,7 +620,23 @@ export function createBoard(store, app) {
             // Years arrive digit by digit while typing: 0002, 0020, 0202, 2026.
             if (value !== t.due && !value.startsWith("0")) field("due")(value);
           },
-        })
+        }),
+        h(
+          "label",
+          {},
+          h("input", {
+            type: "checkbox",
+            checked: !hasDue,
+            "data-key": "no-due",
+            onchange: (e) => {
+              choosingDue = e.target.checked ? null : t.path;
+              if (e.target.checked && t.due) return field("due")("");
+              render();
+              if (choosingDue) root.querySelector("[data-key=due]")?.focus();
+            },
+          }),
+          "No due date"
+        )
       ),
       h(
         "label",
@@ -755,7 +806,8 @@ export function createBoard(store, app) {
             render();
           },
           { "aria-expanded": String(showSource), "data-key": "source" }
-        )
+        ),
+        button(`Delete ${t.kind}`, () => remove(t), { "data-key": "delete" })
       ),
       h(
         "div",

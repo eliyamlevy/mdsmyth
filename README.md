@@ -145,6 +145,9 @@ tickets; opening a folder does not change anything in it.
 - **Move a ticket** by dragging its card, or with Status on its page.
 - **Open a ticket** by clicking it. Edit its text, tick its checklist, and add
   comments. **Show Markdown** reveals the file behind it.
+- **Leave work open-ended** by ticking **No due date** on its page.
+- **Delete a ticket or epic** from its page. The file goes to the Trash, and an
+  epic's tickets stay on the board.
 - **Set up columns** with **Columns**: add, rename, reorder or remove them, and
   pick the one that counts as done. Tickets with no matching column are listed
   under Unsorted.
@@ -273,7 +276,6 @@ changes in the running app before committing them.
 
 ## Known limitations
 
-- Tickets cannot be deleted from the board; delete the file in Finder instead.
 - macOS only; Windows and Linux are untested.
 - The build is not code-signed or notarized, so a copy sent to another Mac will
   be blocked by Gatekeeper. Building from source avoids this.

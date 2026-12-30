@@ -128,6 +128,21 @@ pub fn append_board_file(path: String, contents: String) -> Result<(), String> {
         .map_err(|e| format!("Could not save {path}: {e}"))
 }
 
+/// Move a file to the Trash, where it can be put back from.
+#[tauri::command(async)]
+pub fn trash_board_file(path: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSFileManager, NSString, NSURL};
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path));
+        NSFileManager::defaultManager()
+            .trashItemAtURL_resultingItemURL_error(&url, None)
+            .map_err(|e| format!("Could not move {path} to the Trash: {}", e.localizedDescription()))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err(format!("Could not delete {path}: moving to the Trash only works on macOS."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

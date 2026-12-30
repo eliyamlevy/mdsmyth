@@ -226,6 +226,7 @@ const boardIo = {
   readText: (path) => invoke("read_if_exists", { path }),
   write: (path, contents, expected) => invoke("write_board_file", { path, contents, expected }),
   append: (path, contents) => invoke("append_board_file", { path, contents }),
+  trash: (path) => invoke("trash_board_file", { path }),
 };
 
 /** A tab showing the board in a folder. page: the ticket to show, if any. */

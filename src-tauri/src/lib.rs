@@ -191,7 +191,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, exit_app, board::read_board, board::write_board_file, board::append_board_file])
+        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, exit_app, board::read_board, board::write_board_file, board::append_board_file, board::trash_board_file])
         .setup(|app| {
             let menu = build_menu(app.handle())?;
             app.set_menu(menu)?;

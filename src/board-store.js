@@ -146,6 +146,16 @@ export function createStore(io, folder) {
     }
   }
 
+  /** The tickets that name a file as their epic or blocker, and in which field. */
+  function linksTo(item) {
+    const field = item.kind === "epic" ? "epic" : "blocked_by";
+    const value = item.kind === "epic" ? "epic" : "blockedBy";
+    const tickets = state.tickets.filter(
+      (t) => t.path !== item.path && (t[value] === item.name || `${t[value]}.md` === item.name)
+    );
+    return { field, tickets };
+  }
+
   const editComments = (path, note, change) =>
     enqueue(() =>
       retrying(async () => {
@@ -172,6 +182,24 @@ export function createStore(io, folder) {
           await write(item, change);
         })
       ),
+
+    linksTo: (path) => linksTo(need(path)).tickets,
+
+    /** Move a ticket or epic to the Trash, then clear the links to it. */
+    remove: (path) =>
+      enqueue(async () => {
+        await load();
+        const item = need(path);
+        const { field, tickets } = linksTo(item);
+        await io.trash(path);
+        await load();
+        // Another file of the same name, elsewhere in the folder, still fits the links.
+        const others = item.kind === "epic" ? state.epics : state.tickets;
+        if (others.some((o) => o.name === item.name)) return;
+        for (const t of tickets) {
+          await retrying(() => write(need(t.path), (text) => T.setField(text, field, "")));
+        }
+      }),
 
     createTicket: (title, fields) => enqueue(() => create("tickets", title, fields)),
     createEpic: (title) => enqueue(() => create("epics", title, {})),
