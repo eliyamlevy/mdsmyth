@@ -29,7 +29,7 @@ Read your notes rendered, or edit them with the formatting applied as you type.
 
 **Getting around**
 
-- Tabs, with Back and Forward history in each
+- Tabs you can drag to reorder, with Back and Forward history in each
 - Links between Markdown files open inside the app
 - A table of contents rail that leans toward your pointer, with trackpad haptics
 
@@ -256,6 +256,7 @@ src/
   markdown.js       live formatting in Edit mode
   links.js          resolving links and image paths
   images.js         loading local images
+  tab-drag.js       dragging tabs to reorder them
   find.js           find in page
   toc.js            table of contents rail
   board.js          board and ticket pages

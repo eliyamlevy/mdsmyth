@@ -13,6 +13,7 @@ import { classifyLink, localImagePath, slugify } from "./links.js";
 import { createFind } from "./find.js";
 import { clearImages, loadImage } from "./images.js";
 import { createReference } from "./reference.js";
+import { createTabDrag } from "./tab-drag.js";
 import { createToc } from "./toc.js";
 import { initTheme } from "./theme.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -609,6 +610,13 @@ function renderTabs() {
   const current = el.tabs.querySelector(".tab.active");
   if (current) current.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
+
+createTabDrag({
+  strip: el.tabs,
+  keepFocus: el.editor,
+  // The session is written from this array, so the new order is remembered.
+  onMove: (from, to) => tabs.splice(to, 0, ...tabs.splice(from, 1)),
+});
 
 function updateChrome() {
   const t = active();

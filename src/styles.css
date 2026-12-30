@@ -109,6 +109,18 @@ body {
   z-index: 1;
 }
 
+.tabs.reordering .tab { cursor: grabbing; }
+.tabs.reordering .tab:not(.dragging) { transition: transform 0.15s ease; }
+
+.tab.dragging {
+  position: relative;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs.reordering .tab:not(.dragging) { transition: none; }
+}
+
 .tab-name {
   overflow: hidden;
   text-overflow: ellipsis;
