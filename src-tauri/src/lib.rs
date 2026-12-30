@@ -1,3 +1,4 @@
+mod board;
 mod runtime;
 
 use std::fs;
@@ -147,6 +148,11 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file_menu = SubmenuBuilder::new(app, "File")
         .item(&MenuItemBuilder::with_id("new", "New").accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", "Open…").accelerator("CmdOrCtrl+O").build(app)?)
+        .item(
+            &MenuItemBuilder::with_id("open_board", "Open Board Folder…")
+                .accelerator("CmdOrCtrl+Shift+O")
+                .build(app)?,
+        )
         .separator()
         .item(&MenuItemBuilder::with_id("save", "Save").accelerator("CmdOrCtrl+S").build(app)?)
         .item(
@@ -214,7 +220,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(runtime::Runtime::default())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, read_vimrc, exit_app, runtime::runtime_status, runtime::terminal_run, runtime::terminal_write, runtime::terminal_drawn, runtime::terminal_resize, runtime::terminal_stop])
+        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, read_vimrc, exit_app, runtime::runtime_status, runtime::terminal_run, runtime::terminal_write, runtime::terminal_drawn, runtime::terminal_resize, runtime::terminal_stop, board::read_board, board::write_board_file, board::append_board_file, board::trash_board_file])
         .setup(|app| {
             let menu = build_menu(app.handle())?;
             app.set_menu(menu)?;
