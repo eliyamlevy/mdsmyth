@@ -26,7 +26,9 @@ track work on a board where every ticket is a Markdown file.
 - Rendered **Preview** with tables, task lists, code blocks and local images
 - **Edit** mode that formats Markdown live and keeps the symbols, dimmed
 - A folding Markdown reference sheet while you edit
+- Optional [Vim mode](#vim-mode) that reads mappings from your vimrc
 - Find in page and zoom that is remembered per tab
+- [Run Go and Python](#running-code) code blocks in a sandboxed terminal
 
 **Getting around**
 
@@ -140,6 +142,7 @@ everything. The app is written to
 | Next / previous tab | `⌃Tab` / `⌃⇧Tab` |
 | Back / Forward | `⌘[` / `⌘]` |
 | Edit / Preview | `⌘E` |
+| Vim mode on / off | `⇧⌘V` |
 | Find | `⌘F` |
 | Find next / previous | `⌘G` / `⇧⌘G` |
 | Zoom in / out / reset | `⌘=` / `⌘-` / `⌘0` |
@@ -209,6 +212,53 @@ The first change adds an `id`, which ties the file to its comments and history, 
 renaming the file keeps them. `epic`, `parent` and `blocked_by` refer to file names, so
 those links do need updating after a rename. Edits made outside the board appear
 in the history as one entry, the next time the board is shown.
+
+## Running code
+
+In Preview, `go` and `python` code blocks have a **Run** button. It opens a
+terminal under the document, where you can type input and press `Ctrl+C`. When
+the program ends you get a shell in the same container. **×** stops everything;
+running another block replaces the current one.
+
+This needs [Docker](https://www.docker.com/products/docker-desktop/) to be
+running. The first run of each language downloads its image, after asking.
+
+Each run gets a new container, which is deleted afterwards. It has:
+
+- no network and no access to your files
+- an unprivileged user, and only temporary space to write in
+- at most 1 GB of memory, 2 CPUs, 256 processes and one hour
+
+Only the standard libraries are available. Go blocks must be complete programs,
+with `package main` and a `main` function.
+
+## Vim mode
+
+Press `⇧⌘V` (or **View → Toggle Vim Mode**). The mode shows in the status bar,
+and the setting is remembered.
+
+- **Modes:** normal, insert, visual and visual line
+- **Motions:** `h j k l gj gk w b e W B E 0 ^ $ gg G { } % f F t T ; ,` with counts
+- **Editing:** `d c y > <` with motions and text objects (`iw`, `a"`, `i(` …),
+  `x s D C Y p P r J ~ o O . u Ctrl+r`
+- **Search and commands:** `/ ? n N`, `:w :q :q! :wq :x` and `:<line number>`
+- **Preview:** `j k gg G Ctrl+d Ctrl+u` scroll
+
+It is a subset of Vim: there are no named registers, marks, macros, blockwise
+selection or `:s` substitution. Commands for registers, marks, folds and macros
+are ignored together with the key they take.
+
+### Your vimrc
+
+The first of `~/.vimrc`, `~/.vim/vimrc` and `~/.config/nvim/init.vim` is read
+when Vim mode is on. Vimscript is never run. These are applied:
+
+- `map`, `nmap`, `vmap`, `xmap`, `imap` and their `noremap` forms
+- `let mapleader`
+- `set ignorecase`, `smartcase`, `shiftwidth`, `tabstop`, `expandtab`
+
+Everything else is skipped, including plugins, functions, `if` blocks and
+`init.lua`.
 
 ## Themes
 
@@ -282,6 +332,7 @@ src/
   images.js         loading local images
   tab-drag.js       dragging tabs to reorder them
   find.js           find in page
+  terminal.js       Run buttons and the terminal
   toc.js            table of contents rail
   board.js          board and ticket pages
   board.css         board styling
@@ -291,18 +342,24 @@ src/
   board-demo.js     sample board for the browser preview
   memory-io.js      in-memory files, for tests and the sample
   reference.js      Markdown reference sheet
+  vim.js            Vim engine
+  vimrc.js          reading vimrc mappings and settings
+  vim-ui.js         Vim cursor, keys and mode line
   theme.js          theme settings
   themes.js         theme colors and JSON format
   styles.css        all styling
 src-tauri/
   src/lib.rs        native commands and menu bar
   src/board.rs      file access for boards
+  src/runtime.rs    containers for running code
   tauri.conf.json   app configuration
 ```
 
-Test the board's file handling with `node --test test/*.test.js` (Node.js 20 or
-newer), and its native side with `cargo test` in `src-tauri`. The rest has no automated tests, so try
-changes in the running app before committing them.
+Test the board's file handling and the Vim engine with
+`node --test test/*.test.js` (Node.js 20 or newer), and the native side with
+`cargo test` in `src-tauri`. With Docker running, `cargo test -- --include-ignored`
+also tests the code runner. The rest has no automated tests, so try changes in the
+running app before committing them.
 
 ## Known limitations
 

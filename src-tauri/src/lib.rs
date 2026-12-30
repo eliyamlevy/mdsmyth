@@ -1,4 +1,5 @@
 mod board;
+mod runtime;
 
 use std::fs;
 use std::path::Path;
@@ -48,8 +49,29 @@ fn read_image(path: String) -> Result<tauri::ipc::Response, String> {
     }
 }
 
+#[derive(serde::Serialize)]
+struct Vimrc {
+    path: String,
+    contents: String,
+}
+
+/// The user's vimrc, from the usual places. Takes no path, so it reads nothing else.
+#[tauri::command]
+fn read_vimrc(app: AppHandle) -> Option<Vimrc> {
+    let home = app.path().home_dir().ok()?;
+    [".vimrc", ".vim/vimrc", ".config/nvim/init.vim"]
+        .iter()
+        .find_map(|name| {
+            let path = home.join(name);
+            let size = fs::metadata(&path).ok()?.len();
+            let contents = (size <= 256 * 1024).then(|| fs::read_to_string(&path).ok())??;
+            Some(Vimrc { path: format!("~/{name}"), contents })
+        })
+}
+
 #[tauri::command]
 fn exit_app(app: AppHandle) {
+    app.state::<runtime::Runtime>().stop();
     app.exit(0);
 }
 
@@ -174,6 +196,12 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&MenuItemBuilder::with_id("zoom_reset", "Actual Size").accelerator("CmdOrCtrl+0").build(app)?)
         .build()?;
 
+    let view_menu_vim = MenuItemBuilder::with_id("vim", "Toggle Vim Mode")
+        .accelerator("CmdOrCtrl+Shift+V")
+        .build(app)?;
+    view_menu.append(&tauri::menu::PredefinedMenuItem::separator(app)?)?;
+    view_menu.append(&view_menu_vim)?;
+
     let go_menu = SubmenuBuilder::new(app, "Go")
         .item(&MenuItemBuilder::with_id("back", "Back").accelerator("CmdOrCtrl+[").build(app)?)
         .item(&MenuItemBuilder::with_id("forward", "Forward").accelerator("CmdOrCtrl+]").build(app)?)
@@ -191,7 +219,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, exit_app, board::read_board, board::write_board_file, board::append_board_file, board::trash_board_file])
+        .manage(runtime::Runtime::default())
+        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, read_vimrc, exit_app, runtime::runtime_status, runtime::terminal_run, runtime::terminal_write, runtime::terminal_drawn, runtime::terminal_resize, runtime::terminal_stop, board::read_board, board::write_board_file, board::append_board_file, board::trash_board_file])
         .setup(|app| {
             let menu = build_menu(app.handle())?;
             app.set_menu(menu)?;

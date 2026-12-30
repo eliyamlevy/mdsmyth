@@ -880,3 +880,105 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .ref, .ref-paper { transition: none; }
 }
+
+/* ---------- Vim mode ---------- */
+
+.editor.vim-block { caret-color: transparent; }
+
+.vim-cursor {
+  position: absolute;
+  z-index: 2;
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+#st-vim {
+  font-family: ui-monospace, Menlo, monospace;
+  color: var(--ink);
+  white-space: pre;
+}
+
+/* ---------- Running code ---------- */
+
+.runnable { position: relative; }
+
+.run-btn {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--soft);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text2);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.run-btn::before { content: "▶\FE0E  Run"; }
+.run-btn:hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
+
+/* Not ".terminal": xterm.js uses that name itself. */
+.terminal-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  height: 260px;
+  max-height: 75vh;
+  border-top: 1.5px solid var(--line);
+  background: var(--panel);
+}
+
+.terminal-resize {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+  z-index: 5;
+}
+
+.terminal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 28px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--soft);
+  color: var(--muted);
+  font-size: 11.5px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.terminal-bar button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.terminal-bar button:hover { background: var(--hover); color: var(--ink); }
+
+.terminal-screen {
+  flex: 1;
+  min-height: 0;
+  margin: 6px 4px 6px 12px;
+  overflow: hidden;
+}
+
+.terminal-screen .xterm { height: 100%; }
+.terminal-screen .xterm .xterm-viewport { background: none; }

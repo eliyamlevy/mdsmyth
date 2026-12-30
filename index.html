@@ -84,10 +84,21 @@
         </div>
       </main>
 
+      <!-- Runs code blocks from Preview -->
+      <section class="terminal-panel hidden" id="terminal" aria-label="Terminal">
+        <div class="terminal-resize" data-role="resize"></div>
+        <div class="terminal-bar">
+          <span data-role="title"></span>
+          <button data-role="close" title="Stop and close" aria-label="Stop and close">×</button>
+        </div>
+        <div class="terminal-screen" data-role="screen"></div>
+      </section>
+
       <footer class="statusbar">
         <span id="st-path">No file</span>
         <span id="st-stats"></span>
         <span id="st-state"></span>
+        <span id="st-vim" class="hidden" role="status"></span>
         <div class="zoom hidden" id="zoom">
           <button id="zoom-out" title="Zoom out (⌘−)" aria-label="Zoom out">−</button>
           <button id="zoom-level" title="Actual size (⌘0)">100%</button>
