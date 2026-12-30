@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use tauri::ipc::{Channel, Response};
@@ -179,6 +179,8 @@ fn container_args(language: &Language, name: &str) -> Vec<String> {
 struct Flow {
     in_flight: usize,
     closed: bool,
+    /// The docker command is gone, and its process id may belong to another.
+    ended: bool,
 }
 
 struct Session {
@@ -197,9 +199,13 @@ impl Session {
     /// Never waits for Docker, so it is safe to call while quitting.
     fn stop(mut self) {
         let (flow, changed) = &*self.flow;
-        flow.lock().unwrap().closed = true;
+        let mut state = flow.lock().unwrap();
+        state.closed = true;
         changed.notify_all();
-        let _ = self.killer.kill();
+        if !state.ended {
+            let _ = self.killer.kill();
+        }
+        drop(state);
         // Ending the docker command does not end the container.
         if let Ok(mut child) = docker(&self.docker, &["rm", "--force", &self.container]).spawn() {
             std::thread::spawn(move || child.wait());
@@ -307,7 +313,16 @@ impl Runtime {
                 }
             }
             drop(reader);
-            let _ = child.wait();
+            // Reaped under the lock, so `stop` never signals an id that was freed.
+            loop {
+                let mut state = flow.lock().unwrap();
+                if !matches!(child.try_wait(), Ok(None)) {
+                    state.ended = true;
+                    break;
+                }
+                drop(state);
+                std::thread::sleep(Duration::from_millis(20));
+            }
             output(Vec::new());
         });
 
@@ -376,7 +391,7 @@ pub fn terminal_stop(runtime: State<Runtime>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     struct Terminal {
         runtime: Runtime,
@@ -446,6 +461,8 @@ mod tests {
         t.expect("30 100");
         t.send("exit\r");
         t.until("end", || t.seen.lock().unwrap().1);
+        // From here on its process id must not be signalled.
+        assert!(t.runtime.with(t.id, |s| s.flow.0.lock().unwrap().ended).unwrap());
         t.until("removal", || !t.alive());
     }
 

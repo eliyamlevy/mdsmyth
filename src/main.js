@@ -926,8 +926,10 @@ el.editor.addEventListener("compositionend", () => {
   composing = false;
   onEdited();
 });
-el.editor.addEventListener("input", () => {
+el.editor.addEventListener("input", (e) => {
   if (!composing) onEdited();
+  // Vim's selection was just cut, so its offsets no longer hold.
+  if (vim.on && e.inputType === "deleteByCut") vim.arrive();
 });
 
 for (const b of el.modes.children) b.onclick = () => setMode(b.dataset.mode);

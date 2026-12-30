@@ -5,7 +5,8 @@
 // host: text(), selection() → {start, end}, select(start, end),
 //       checkpoint(), edit(text, caret), endGroup(), undo(), redo(),
 //       moveLine(dir) → new offset or null, halfPage() → line count,
-//       copy(str), command(name), status()
+//       copy(str), command(name), status(),
+//       delay(fn) → function that cancels it, for mappings that wait
 
 const PAIRS = { "(": "()", ")": "()", b: "()", "[": "[]", "]": "[]", "{": "{}", "}": "{}", B: "{}", "<": "<>", ">": "<>" };
 const QUOTES = ['"', "'", "`"];
@@ -13,6 +14,13 @@ const COMMANDS = {
   w: "w", write: "w", q: "q", quit: "q", "q!": "q!", "quit!": "q!",
   wq: "wq", x: "x", xit: "x",
 };
+// Commands that are not supported but take another key. That key has to go with
+// them: on its own it would be a command, and edit the text.
+const TAKE_KEY = ['"', "'", "`", "m", "z", "Z", "@", "[", "]", "\x17", "gr", "g'", "g`"];
+// The same for operators, which take a whole motion or text object.
+const TAKE_MOTION = ["=", "!", "gu", "gU", "g~", "g?", "gq", "gw", "g@", "zf"];
+const CTRL_W = "\x17";
+
 // Without a vimrc, searches ignore case unless the pattern has a capital.
 const defaults = () => ({
   maps: { n: [], v: [], i: [] },
@@ -31,10 +39,15 @@ export function createVim(host) {
   let lastSearch = null; // { pattern, dir }
   let column = null; // remembered column for up/down
   let change = null; // for "."
-  let insert = null; // { keys, at, before } while in insert mode
+  // While in insert mode: where typing began and the text before it, then the
+  // text and caret when last looked at, to notice when the caret is moved.
+  let insert = null; // { at, before, text, caret, moved }
+  let recording = false; // after "qa": macros are not kept, but the next "q" ends one
   let replaying = false;
   let config = defaults();
   let typed = []; // keys waiting to see whether they complete a mapping
+  let fallback = null; // a mapping the first of those keys already complete
+  let cancelWait = null;
 
   // ---------- Text helpers ----------
 
@@ -209,7 +222,10 @@ export function createVim(host) {
       case "h": return excl(repeat((q) => (q > lineStartAt(q) ? prev(q) : q)));
       case "l": return excl(repeat((q) => (q < lineEnd(q) ? next(q) : q)));
       case "j": case "k": {
-        const n = lineNumber(head) + (key === "j" ? count : -count);
+        const from = lineNumber(head);
+        // With nowhere to go, "dj" does nothing rather than delete this line.
+        if (operating && (key === "j" ? from >= lastLine() : from <= 1)) return null;
+        const n = from + (key === "j" ? count : -count);
         const to = linewise(n);
         column ??= head - lineStartAt(head);
         to.pos = Math.min(to.pos + column, Math.max(to.pos, lineEnd(to.pos) - 1));
@@ -295,10 +311,37 @@ export function createVim(host) {
     mode = "insert";
     anchor = head = at;
     host.select(at, at);
-    insert = { keys, at, before: T().slice(0, at) };
+    insert = { at, before: T().slice(0, at), text: T(), caret: at, moved: false };
+  }
+
+  /** Remember what was typed, for ".". */
+  function record(end) {
+    if (change && end >= insert.at && T().slice(0, insert.at) === insert.before) {
+      change.typed = T().slice(insert.at, end);
+    }
+  }
+
+  /**
+   * Notice a caret that moved without an edit. What is typed from there on
+   * replaces what "." repeats, so text that was only passed over is left out.
+   */
+  function track() {
+    if (!insert || insert.at < 0) return;
+    const text = T();
+    const caret = host.selection().start;
+    if (text !== insert.text) insert.moved = false;
+    else if (caret !== insert.caret) {
+      if (!insert.moved) record(insert.caret);
+      insert.moved = true;
+      insert.at = caret;
+      insert.before = text.slice(0, caret);
+    }
+    insert.text = text;
+    insert.caret = caret;
   }
 
   function yank(text, linewise) {
+    if (!text) return; // "x" on an empty line keeps what was copied before
     register = { text, linewise };
     if (!replaying) host.copy(text);
   }
@@ -372,9 +415,10 @@ export function createVim(host) {
   // ---------- Command line ----------
 
   function runLine() {
-    const { prefix, text } = line;
+    const { prefix, text, op } = line;
     line = null;
     if (prefix === ":") {
+      if (op) return; // "d:" is not supported
       if (/^\d+$/.test(text)) put(firstNonBlank(startOfLine(Math.min(Number(text), lastLine()))));
       else if (COMMANDS[text]) host.command(COMMANDS[text]);
       else if (text && !/^noh/.test(text)) message = `Not a command: ${text}`;
@@ -386,6 +430,10 @@ export function createVim(host) {
     lastSearch = { pattern, dir };
     const at = searchFrom(pattern, dir, head);
     if (at < 0) message = `Not found: ${pattern}`;
+    else if (op) {
+      operate(op, Math.min(head, at), Math.max(head, at), false, "");
+      if (op !== "y") change = null; // "." cannot repeat the search
+    }
     else if (mode === "normal") put(at);
     else visualTo(at);
   }
@@ -416,7 +464,31 @@ export function createVim(host) {
     put(p);
   }
 
+  /** "gj" and "gk": by lines on screen, then by whole lines. */
+  function moveRows(dir, count) {
+    for (let i = 0; i < count; i++) {
+      const from = head;
+      const to = host.moveLine(dir) ?? motion(dir > 0 ? "j" : "k", "", 1, false, false).pos;
+      if (mode === "normal") put(to);
+      else visualTo(to);
+      if (head === from) break;
+    }
+  }
+
   // ---------- Parsing ----------
+
+  /** Whether the keys after an unsupported operator are a whole motion. */
+  function motionEnds(keys, op) {
+    const rest = keys.replace(/^[1-9]\d*/, "");
+    if (!rest) return false;
+    if (rest === op.at(-1)) return true; // the whole line, as in "=="
+    if (rest.length === 1 && "/?:".includes(rest)) {
+      line = { prefix: ":", text: "", op }; // read to the end, then ignored
+      return true;
+    }
+    if ("iafFtTg'`[]".includes(rest[0])) return rest.length > 1;
+    return true;
+  }
 
   /**
    * Run the pending keys if they form a whole command.
@@ -440,8 +512,32 @@ export function createVim(host) {
 
     if (key === "g") {
       if (!arg) return false;
-      key = "g" + arg;
-      arg = "";
+      key = "g" + arg[0];
+      arg = arg.slice(1);
+    }
+    if (key === "q" && !op) {
+      if (!recording && !arg) return false;
+      recording = !recording;
+      return true;
+    }
+    if (key === "z" && arg[0] === "f") {
+      key = "zf";
+      arg = arg.slice(1);
+    }
+    if (TAKE_MOTION.includes(key)) {
+      if (!visual && !motionEnds(arg, key)) return false;
+      // "!" goes on to ask for a shell command.
+      if (key === "!") line = { prefix: ":", text: "", op: key };
+      return true;
+    }
+    if (TAKE_KEY.includes(key)) return Boolean(arg);
+    if ((key === "gj" || key === "gk") && !op) {
+      moveRows(key === "gj" ? 1 : -1, count);
+      return true;
+    }
+    if (op && ":/?".includes(key)) {
+      line = { prefix: key, text: "", op };
+      return true;
     }
     const needsArg = "fFtTr".includes(key) || ((op || visual) && "ia".includes(key));
     if (needsArg && !arg) return false;
@@ -453,6 +549,7 @@ export function createVim(host) {
     if ((op || visual) && (key === "i" || key === "a")) {
       const range = textObject(key === "a", arg);
       if (!range || range[0] > range[1]) return true;
+      if (visual && range[0] === range[1]) return true; // nothing inside to select
       if (visual) {
         anchor = range[0];
         visualTo(range[1] - 1);
@@ -570,6 +667,14 @@ export function createVim(host) {
           if (b >= e) return true;
           b = next(b);
         }
+        if (arg === "\n") {
+          // However many characters it replaces, Enter makes one line break.
+          const at = head + 1;
+          replace(head, b, "\n", at);
+          put(firstNonBlank(at));
+          changed();
+          break;
+        }
         replace(head, b, arg.repeat(count), head);
         put(head + arg.length * count - 1);
         changed();
@@ -587,7 +692,7 @@ export function createVim(host) {
         let at = head;
         for (let i = 0; i < Math.max(1, count - 1); i++) {
           const end = lineEnd(at);
-          if (end >= T().length) break;
+          if (end >= T().length || lineNumber(at) >= lastLine()) break;
           let b = end + 1;
           while (/[ \t]/.test(T()[b] || "")) b++;
           replace(end, b, " ", end);
@@ -628,11 +733,8 @@ export function createVim(host) {
   }
 
   function leaveInsert(at) {
-    const t = T();
-    // Remember what was typed, for ".".
-    if (insert && change && insert.at >= 0 && at >= insert.at && t.slice(0, insert.at) === insert.before) {
-      change.typed = t.slice(insert.at, at);
-    }
+    track();
+    if (insert && insert.at >= 0 && !insert.moved) record(at);
     insert = null;
     host.endGroup();
     toNormal(at > lineStartAt(at) ? prev(at) : at);
@@ -672,6 +774,8 @@ export function createVim(host) {
         const p = startOfLine(Math.max(1, Math.min(n, lastLine())));
         if (mode === "normal") put(firstNonBlank(p));
         else visualTo(p);
+      } else if (k === "w") {
+        pending = CTRL_W; // window commands: swallow the key that follows too
       }
       // Other Ctrl keys are swallowed: macOS would edit the text with some.
     } else {
@@ -684,9 +788,19 @@ export function createVim(host) {
           return true;
         }
       }
-      const name = pending && "fFtTr".includes(pending.at(-1)) ? k : ALIASES[k] ?? k;
-      if (name.length !== 1) return name === "Tab";
-      pending += name;
+      if (pending && "fFtTr".includes(pending.at(-1))) {
+        // The next key is meant literally, whatever it is.
+        const char = [...k].length === 1 ? k : k === "Tab" ? "\t" : k === "Enter" && pending.at(-1) === "r" ? "\n" : null;
+        if (!char) {
+          pending = "";
+          return true;
+        }
+        pending += char;
+      } else {
+        const name = ALIASES[k] ?? k;
+        if (name.length !== 1) return name === "Tab";
+        pending += name;
+      }
       if (run()) pending = "";
     }
     return true;
@@ -695,10 +809,38 @@ export function createVim(host) {
   /** Feed a key that may come from a mapping. remap: apply mappings to it too. */
   function play(token, remap, depth) {
     if (mode === "insert") {
-      if (!press(token) && token.length <= 2) type(token);
-      else if (mode === "insert" && token === "Enter") type("\n");
+      track();
+      if (!press(token)) insertKey(token);
+      track();
     } else if (remap && depth < 10) feed(token, depth);
     else press(token);
+  }
+
+  /** What a key from a mapping does while inserting; the editor never sees it. */
+  function insertKey(token) {
+    const { start, end } = host.selection();
+    const t = T();
+    const move = (p) => host.select(p, p);
+    const cut = (a, b) => host.edit(t.slice(0, a) + t.slice(b), a);
+    const row = (to) => {
+      const n = lineNumber(start) + to;
+      if (n < 1 || n > t.split("\n").length) return;
+      const a = startOfLine(n);
+      move(Math.min(a + start - lineStartAt(start), lineEnd(a)));
+    };
+    switch (token) {
+      case "Enter": return type("\n");
+      case "Tab": return type(indentUnit());
+      case "ArrowLeft": return move(start > lineStartAt(start) ? prev(start) : start);
+      case "ArrowRight": return move(end < lineEnd(end) ? next(end) : end);
+      case "ArrowUp": return row(-1);
+      case "ArrowDown": return row(1);
+      case "Home": return move(lineStartAt(start));
+      case "End": return move(lineEnd(end));
+      case "Backspace": return end > start ? cut(start, end) : start > 0 ? cut(prev(start), start) : undefined;
+      case "Delete": return end > start ? cut(start, end) : end < t.length ? cut(start, next(start)) : undefined;
+      default: if (token.length <= 2) type(token);
+    }
   }
 
   function type(str) {
@@ -716,45 +858,83 @@ export function createVim(host) {
 
   const startsWith = (lhs, keys) => keys.every((k, i) => lhs[i] === k);
 
+  function stopWaiting() {
+    cancelWait?.();
+    cancelWait = null;
+    fallback = null;
+    typed = [];
+  }
+
+  /**
+   * Carry out a mapping. `shown` of its keys were typed into the text as usual
+   * while inserting and are taken back out, with `rest`, which followed them.
+   * Returns false if they are no longer there.
+   */
+  function expand(map, shown, depth, rest = []) {
+    if (mode === "insert") {
+      const keys = map.lhs.slice(0, shown).concat(rest).join("");
+      const at = host.selection().start;
+      if (T().slice(at - keys.length, at) !== keys) return false;
+      if (keys) host.edit(T().slice(0, at - keys.length) + T().slice(at), at - keys.length);
+    }
+    // A mapping that starts with its own keys must not expand itself again.
+    const recurse = map.remap && !startsWith(map.rhs, map.lhs);
+    for (const k of map.rhs) play(k, recurse, depth + 1);
+    for (const k of rest) {
+      if (mode === "insert") type(k);
+      else feed(k, depth);
+    }
+    return true;
+  }
+
+  /** No longer mapping came of the waiting keys: use the one they did complete. */
+  function settle(depth) {
+    const map = fallback;
+    const rest = typed.slice(map.lhs.length);
+    stopWaiting();
+    expand(map, map.lhs.length, depth, rest);
+  }
+
   function feed(token, depth = 0) {
     const maps = table();
     typed.push(token);
-    let candidates = maps.filter((m) => startsWith(m.lhs, typed));
+    const candidates = maps.filter((m) => startsWith(m.lhs, typed));
     if (!candidates.length && typed.length > 1) {
       // Not a mapping after all: let the waiting keys through, then start over.
-      const waiting = typed.slice(0, -1);
-      typed = [];
-      if (mode !== "insert") for (const k of waiting) press(k);
+      typed.pop();
+      if (fallback) settle(depth);
+      else {
+        const waiting = typed;
+        stopWaiting();
+        if (mode !== "insert") for (const k of waiting) press(k);
+      }
       return feed(token, depth);
     }
     const hit = candidates.find((m) => m.lhs.length === typed.length);
-    if (hit) {
-      if (mode === "insert") {
-        // The earlier keys were typed into the text as usual; take them back out.
-        const n = hit.lhs.length - 1;
-        const at = host.selection().start;
-        if (n && T().slice(at - n, at) !== hit.lhs.slice(0, n).join("")) {
-          typed = [];
-          return press(token);
-        }
-        if (n) host.edit(T().slice(0, at - n) + T().slice(at), at - n);
-      }
-      typed = [];
-      // A mapping that starts with its own keys must not expand itself again.
-      const recurse = hit.remap && !startsWith(hit.rhs, hit.lhs);
-      for (const k of hit.rhs) play(k, recurse, depth + 1);
-      return true;
+    const longer = candidates.some((m) => m.lhs.length > typed.length);
+    // While inserting, only plain characters can wait: they show as typed.
+    const canWait = longer && (mode !== "insert" || typed.every((k) => [...k].length === 1));
+    if (hit && !canWait) {
+      stopWaiting();
+      return expand(hit, hit.lhs.length - 1, depth) || press(token);
     }
     if (candidates.length) {
-      // Waiting for more keys. While inserting they still appear as typed.
+      // Waiting for more keys, but not for ever if there is a mapping to use.
+      if (hit) fallback = hit;
+      cancelWait?.();
+      cancelWait = fallback && host.delay(() => {
+        settle(0);
+        host.status();
+      });
       return mode !== "insert";
     }
-    typed = [];
+    stopWaiting();
     return press(token);
   }
 
   /** Handle one key. Returns true if the editor should not see it. */
   function key(k, { ctrl = false } = {}) {
+    track();
     const handled = feed(ctrl ? "C-" + k : k);
     host.status();
     return handled;
@@ -762,7 +942,8 @@ export function createVim(host) {
 
   /** Pick up a caret or selection the user made with the mouse. */
   function sync() {
-    if (mode === "insert") return;
+    if (mode === "insert") return track();
+    stopWaiting();
     const { start, end } = host.selection();
     pending = "";
     column = null;
@@ -782,7 +963,8 @@ export function createVim(host) {
     if (mode === "insert") host.endGroup();
     mode = "normal";
     pending = "";
-    typed = [];
+    stopWaiting();
+    recording = false;
     line = null;
     message = "";
     column = null;
@@ -798,11 +980,13 @@ export function createVim(host) {
         config.maps = next.maps;
         Object.assign(config.options, next.options);
       }
-      typed = [];
+      stopWaiting();
     },
     get indent() { return indentUnit(); },
     say(text) { message = text; },
     sync,
+    /** While inserting, call before the caret moves or text changes without a key. */
+    track,
     reset,
     get mode() { return mode; },
     get cursor() { return head; },
@@ -810,7 +994,7 @@ export function createVim(host) {
       if (line) return line.prefix + line.text;
       if (message) return message;
       const name = { normal: "NORMAL", insert: "INSERT", visual: "VISUAL", vline: "V-LINE" }[mode];
-      const waiting = pending + (mode === "insert" ? "" : typed.join(""));
+      const waiting = pending.replace(CTRL_W, "^W") + (mode === "insert" ? "" : typed.join(""));
       return `-- ${name} --` + (waiting ? `  ${waiting}` : "");
     },
   };

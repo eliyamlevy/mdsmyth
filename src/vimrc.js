@@ -31,19 +31,34 @@ export function parseKeys(source, leader) {
   return keys;
 }
 
+/** "lua << EOF" and "let x =<< trim END", which run to that word on a line. */
+const HEREDOC = /^(?:lua|py(?:thon)?[3x]?|ruby|perl|tcl|mz(?:scheme)?|let\s.*=)\s*<<\s*(?:(?:trim|eval)\s+)*(\S*)/;
+
 export function parseVimrc(source) {
   const config = { maps: { n: [], v: [], i: [] }, options: {}, mapped: 0, skipped: 0 };
   const options = { ignorecase: false, smartcase: false, shiftwidth: 8, tabstop: 8, expandtab: false };
   const touched = new Set();
   let leader = "\\";
+  let heredoc = null; // the line that ends a block of Lua, Python or plain text
   let block = 0; // inside if / function / augroup blocks, which depend on Vimscript
 
   const lines = source.replace(/\r\n?/g, "\n").replace(/\n[ \t]*\\/g, "").split("\n");
   for (const raw of lines) {
     const text = raw.trim();
+    if (heredoc !== null) {
+      if (text === heredoc) heredoc = null;
+      continue;
+    }
     if (!text || text.startsWith('"')) continue;
+    const embedded = text.match(HEREDOC);
+    if (embedded) {
+      heredoc = embedded[1] || ".";
+      config.skipped++;
+      continue;
+    }
     if (/^(if|fu|fun|func|funct|functi|functio|function|while|for|try)\b!?/.test(text)) {
-      block++;
+      // "if … | endif" on one line is over already.
+      if (!/\|\s*(endif|endf\w*|endw\w*|endfo\w*|endt\w*)\b/.test(text)) block++;
       config.skipped++;
       continue;
     }
@@ -55,14 +70,19 @@ export function parseVimrc(source) {
 
     let m;
     if ((m = text.match(/^let\s+(?:g:)?mapleader\s*=\s*(["'])(.*?)\1/))) {
-      leader = m[2] === "\\<Space>" ? " " : m[2] === "\\\\" ? "\\" : m[2][0] ?? "\\";
+      const named = m[2].match(/^\\(<[^<>\s]+>)/); // "\<Space>", in any case
+      leader = (named ? parseKeys(named[1], "\\")?.[0] : m[2][0]) ?? "\\";
     } else if ((m = text.match(/^([nvxi]?)(nore)?map!?\s+(.*)$/))) {
       const rest = m[3].replace(/^(?:<(?:silent|nowait|buffer|unique|special)>\s*)+/i, "");
       const parts = rest.match(/^(\S+)\s+(.*)$/);
       const lhs = parts && !/<expr>/i.test(rest) && parseKeys(parts[1], leader);
       const rhs = parts && parseKeys(parts[2].trim(), leader);
       // <Plug> and friends call plugins, which are not available.
-      if (!lhs?.length || !rhs) {
+      // While inserting, Ctrl keys do nothing here, and what follows one
+      // (as in <C-o>h) would be typed as text.
+      const escape = rhs?.indexOf("Escape");
+      const ctrl = m[1] === "i" && rhs?.findIndex((k) => k.length > 2 && k.startsWith("C-"));
+      if (!lhs?.length || !rhs || (m[1] === "i" && ctrl >= 0 && (escape < 0 || ctrl < escape))) {
         config.skipped++;
         continue;
       }

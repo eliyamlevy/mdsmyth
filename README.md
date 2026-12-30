@@ -158,14 +158,15 @@ Press `⇧⌘V` (or **View → Toggle Vim Mode**). The mode shows in the status 
 and the setting is remembered.
 
 - **Modes:** normal, insert, visual and visual line
-- **Motions:** `h j k l w b e W B E 0 ^ $ gg G { } % f F t T ; ,` with counts
+- **Motions:** `h j k l gj gk w b e W B E 0 ^ $ gg G { } % f F t T ; ,` with counts
 - **Editing:** `d c y > <` with motions and text objects (`iw`, `a"`, `i(` …),
   `x s D C Y p P r J ~ o O . u Ctrl+r`
 - **Search and commands:** `/ ? n N`, `:w :q :q! :wq :x` and `:<line number>`
 - **Preview:** `j k gg G Ctrl+d Ctrl+u` scroll
 
 It is a subset of Vim: there are no named registers, marks, macros, blockwise
-selection or `:s` substitution.
+selection or `:s` substitution. Commands for registers, marks, folds and macros
+are ignored together with the key they take.
 
 ### Your vimrc
 

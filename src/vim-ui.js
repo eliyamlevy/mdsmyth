@@ -100,7 +100,13 @@ export function createVimUi({ editor, wrap, preview, label, host, readVimrc }) {
     draw(options);
   };
 
-  const vim = createVim({ ...host, moveLine, status: () => refresh({ follow: true }) });
+  /** How long a mapping waits for a longer one, as in Vim. */
+  const delay = (fn) => {
+    const timer = setTimeout(fn, 1000);
+    return () => clearTimeout(timer);
+  };
+
+  const vim = createVim({ ...host, moveLine, delay, status: () => refresh({ follow: true }) });
 
   async function loadVimrc() {
     const file = await readVimrc().catch(() => null);
@@ -141,6 +147,10 @@ export function createVimUi({ editor, wrap, preview, label, host, readVimrc }) {
     true
   );
 
+  // Text can also arrive without a key: pasted, or dictated.
+  wrap.addEventListener("paste", () => on && vim.track(), true);
+  wrap.addEventListener("beforeinput", () => on && vim.track(), true);
+
   // Outside insert mode, nothing types into the document (accents, dictation…).
   editor.addEventListener("beforeinput", (e) => {
     if (on && vim.mode !== "insert" && !["insertFromPaste", "deleteByCut"].includes(e.inputType)) {
@@ -148,8 +158,10 @@ export function createVimUi({ editor, wrap, preview, label, host, readVimrc }) {
     }
   });
 
-  editor.addEventListener("mouseup", () => {
-    if (on) setTimeout(() => vim.sync());
+  // The button may be let go outside the editor, so wait for that anywhere.
+  editor.addEventListener("mousedown", () => {
+    if (on) vim.track(); // the caret has not moved yet
+    document.addEventListener("mouseup", () => on && setTimeout(() => vim.sync()), { once: true });
   });
 
   // Reading in Preview: j, k, Ctrl+d, Ctrl+u, gg and G scroll.
