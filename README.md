@@ -12,6 +12,7 @@ Read your notes rendered, or edit them with the formatting applied as you type.
 - [Build it yourself](#build-it-yourself)
 - [Using mdsmyth](#using-mdsmyth)
 - [Keyboard shortcuts](#keyboard-shortcuts)
+- [Boards](#boards)
 - [Themes](#themes)
 - [Your data](#your-data)
 - [Development](#development)
@@ -31,6 +32,11 @@ Read your notes rendered, or edit them with the formatting applied as you type.
 - Tabs, with Back and Forward history in each
 - Links between Markdown files open inside the app
 - A table of contents rail that leans toward your pointer, with trackpad haptics
+
+**Tracking work**
+
+- A [board](#boards) of tickets, where each ticket is a Markdown file
+- Your own columns, parent epics, comments and a history of every change
 
 **Keeping your work safe**
 
@@ -118,6 +124,7 @@ everything. The app is written to
 |---|---|
 | New document | `⌘N` |
 | Open | `⌘O` |
+| Open board folder | `⇧⌘O` |
 | Save / Save As | `⌘S` / `⇧⌘S` |
 | Close tab | `⌘W` |
 | Next / previous tab | `⌃Tab` / `⌃⇧Tab` |
@@ -129,6 +136,54 @@ everything. The app is written to
 | Undo / Redo | `⌘Z` / `⇧⌘Z` |
 | Settings | `⌘,` |
 | Quit | `⌘Q` |
+
+## Boards
+
+Press **Board**, or `⇧⌘O`, and choose a folder. Markdown files in it become
+tickets; opening a folder does not change anything in it.
+
+- **Move a ticket** by dragging its card, or with Status on its page.
+- **Open a ticket** by clicking it. Edit its text, tick its checklist, and add
+  comments. **Show Markdown** reveals the file behind it.
+- **Set up columns** with **Columns**: add, rename, reorder or remove them, and
+  pick the one that counts as done. Tickets with no matching column are listed
+  under Unsorted.
+- **Group tickets** with an epic. Click one above the board to filter by it, or
+  its arrow to open it.
+
+Cards are sorted by priority, then due date.
+
+| In the folder | Contents |
+|---|---|
+| `board.md` | Column names and order |
+| `tickets/` | One file per ticket (files directly in the folder count too) |
+| `epics/` | One file per epic |
+| `comments/` | Comments, one file per ticket |
+| `.history/` | Every version of each ticket |
+
+A ticket looks like this. Every field is optional:
+
+```markdown
+---
+status: started
+priority: high
+epic: first-release.md
+due: 2027-01-12
+blocked_by: sign-build.md
+tags: [editor]
+---
+# Vim mode
+
+What needs doing.
+
+- [x] Motions
+- [ ] Visual mode
+```
+
+The first change adds an `id`, which ties the file to its comments and history, so
+renaming the file keeps them. `epic` and `blocked_by` refer to file names, so
+those links do need updating after a rename. Edits made outside the board appear
+in the history as one entry, the next time the board is shown.
 
 ## Themes
 
@@ -195,20 +250,30 @@ src/
   images.js         loading local images
   find.js           find in page
   toc.js            table of contents rail
+  board.js          board and ticket pages
+  board.css         board styling
+  board-drag.js     dragging cards between columns
+  board-store.js    the files in a board folder
+  ticket.js         reading and changing ticket files
+  board-demo.js     sample board for the browser preview
+  memory-io.js      in-memory files, for tests and the sample
   reference.js      Markdown reference sheet
   theme.js          theme settings
   themes.js         theme colors and JSON format
   styles.css        all styling
 src-tauri/
   src/lib.rs        native commands and menu bar
+  src/board.rs      file access for boards
   tauri.conf.json   app configuration
 ```
 
-There are no automated tests yet. Please try changes in the running app before
-committing them.
+Test the board's file handling with `node --test test/*.test.js`, and its native
+side with `cargo test` in `src-tauri`. The rest has no automated tests, so try
+changes in the running app before committing them.
 
 ## Known limitations
 
+- Tickets cannot be deleted from the board; delete the file in Finder instead.
 - macOS only; Windows and Linux are untested.
 - The build is not code-signed or notarized, so a copy sent to another Mac will
   be blocked by Gatekeeper. Building from source avoids this.

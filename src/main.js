@@ -6,6 +6,8 @@ import { open, save, ask, message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import { createBoard } from "./board.js";
+import { createStore } from "./board-store.js";
 import { highlight } from "./markdown.js";
 import { classifyLink, localImagePath, slugify } from "./links.js";
 import { createFind } from "./find.js";
@@ -27,7 +29,7 @@ let tabs = [];
 let activeId = null;
 let nextId = 1;
 let composing = false;
-let viewMode = "edit"; // "edit" | "preview"
+let viewMode = "edit"; // "edit" | "preview" | "settings" | "board"
 
 // ---------- Elements ----------
 const $ = (id) => document.getElementById(id);
@@ -39,6 +41,7 @@ const el = {
   preview: $("preview"),
   modes: $("modes"),
   settings: $("settings-wrap"),
+  boards: $("board-wrap"),
   zoom: $("zoom"),
   zoomLevel: $("zoom-level"),
   back: $("btn-back"),
@@ -50,7 +53,8 @@ const el = {
 };
 
 const active = () => tabs.find((t) => t.id === activeId) || null;
-const isDirty = (t) => t.text !== t.saved;
+const isDocument = (t) => Boolean(t) && t.mode !== "settings" && t.mode !== "board";
+const isDirty = (t) => (t.board ? t.board.hasDraft() : t.text !== t.saved);
 const basename = (p) => p.split(/[\\/]/).pop();
 
 const toc = createToc({
@@ -73,6 +77,7 @@ const find = createFind({
   views: [
     { wrap: el.wrap, root: el.editor },
     { wrap: el.previewWrap, root: el.preview },
+    { wrap: el.boards, root: el.boards },
   ],
 });
 
@@ -137,6 +142,18 @@ function paint(t, caret) {
 
 let imagesLoaded = Promise.resolve();
 
+/** Load the local pictures in some rendered Markdown. fromPath: its file. */
+function loadImages(root, fromPath) {
+  const loading = [];
+  for (const img of root.querySelectorAll("img[src]")) {
+    const path = isTauri && localImagePath(img.getAttribute("src"), fromPath);
+    if (!path) continue;
+    img.removeAttribute("src");
+    loading.push(loadImage(img, path));
+  }
+  return Promise.all(loading);
+}
+
 function renderPreview() {
   const t = active();
   if (!t) return;
@@ -148,14 +165,7 @@ function renderPreview() {
   const page = DOMPurify.sanitize(marked.parse(source, { gfm: true }), {
     RETURN_DOM_FRAGMENT: true,
   });
-  const loading = [];
-  for (const img of page.querySelectorAll("img[src]")) {
-    const path = isTauri && localImagePath(img.getAttribute("src"), t.path);
-    if (!path) continue;
-    img.removeAttribute("src");
-    loading.push(loadImage(img, path));
-  }
-  imagesLoaded = Promise.all(loading);
+  imagesLoaded = loadImages(page, t.path);
   el.preview.replaceChildren(page);
 
   // Name each heading so "#section" links can find it. (A data attribute, not an
@@ -191,7 +201,7 @@ function applyZoom() {
 /** step: +1 zooms in, -1 zooms out, 0 resets. Applies to the current tab only. */
 function zoomBy(step) {
   const t = active();
-  if (!t || t.mode === "settings") return;
+  if (!isDocument(t)) return;
   const next = step ? Math.round((t.zoom + step * 0.1) * 10) / 10 : 1;
   t.zoom = Math.min(2.5, Math.max(0.5, next));
   applyZoom();
@@ -205,6 +215,71 @@ function openSettings() {
     tabs.push(t);
   }
   activate(t.id);
+}
+
+// ---------- Boards ----------
+
+const LAST_BOARD = "mdsmyth.board";
+
+const boardIo = {
+  read: (folder) => invoke("read_board", { folder }),
+  readText: (path) => invoke("read_if_exists", { path }),
+  write: (path, contents, expected) => invoke("write_board_file", { path, contents, expected }),
+  append: (path, contents) => invoke("append_board_file", { path, contents }),
+};
+
+/** A tab showing the board in a folder. page: the ticket to show, if any. */
+async function makeBoardTab(folder, page) {
+  const io = isTauri ? boardIo : (await import("./board-demo.js")).demoIo(folder);
+  const t = makeTab({ text: "" });
+  let hadDraft = false;
+  t.mode = "board";
+  t.board = createBoard(createStore(io, folder), {
+    ask: (text, options) => (isTauri ? ask(text, options) : window.confirm(`${options.title}\n\n${text}`)),
+    showError,
+    openFile: openPath,
+    followLink: (href, from) => {
+      const link = classifyLink(href, from);
+      if (link.type !== "file" || !t.board.open(link.path)) followLink(href, { newTab: true, from });
+    },
+    loadImages: (root, from) => loadImages(root, from),
+    hasUnsaved: (path) => tabs.some((x) => x.path === path && isDirty(x)),
+    changed: () => (isTauri ? checkDisk() : updateChrome()),
+    draftChanged: () => {
+      if (hadDraft !== t.board.hasDraft()) {
+        hadDraft = !hadDraft;
+        renderTabs();
+      }
+      updateChrome();
+    },
+  });
+  t.name = t.board.name;
+  t.board.restore(page);
+  return t;
+}
+
+async function openBoard(folder) {
+  let t = tabs.find((x) => x.board?.folder === folder);
+  if (!t) {
+    t = await makeBoardTab(folder);
+    tabs.push(t);
+  }
+  localStorage.setItem(LAST_BOARD, folder);
+  activate(t.id);
+}
+
+async function pickBoard() {
+  if (!isTauri) return openBoard("/Sample board");
+  const folder = await open({ directory: true, title: "Choose a folder for the board" });
+  if (folder) await openBoard(folder);
+}
+
+/** The Board button: the board you have open, or had last, or a new choice. */
+function showBoard() {
+  const t = tabs.find((x) => x.board);
+  if (t) return activate(t.id);
+  const last = localStorage.getItem(LAST_BOARD);
+  return last ? openBoard(last) : pickBoard();
 }
 
 // ---------- Back / Forward ----------
@@ -225,6 +300,7 @@ let travelling = false;
 /** direction: "back" or "forward" */
 async function travel(direction) {
   const from = active();
+  if (from?.board) return direction === "back" && from.board.page() ? from.board.back() : undefined;
   const other = direction === "back" ? "forward" : "back";
   const entry = from?.[direction].at(-1);
   if (!entry || travelling) return;
@@ -298,8 +374,8 @@ async function openInPlace(path) {
 }
 
 /** Web links go to the browser; links to other documents open in a tab. */
-async function followLink(href, { newTab = false } = {}) {
-  const link = classifyLink(href, active()?.path);
+async function followLink(href, { newTab = false, from = active()?.path } = {}) {
+  const link = classifyLink(href, from);
   if (link.type === "web") {
     if (isTauri) await openUrl(link.url);
     else window.open(link.url, "_blank", "noopener");
@@ -321,15 +397,21 @@ function showView() {
   el.wrap.classList.toggle("hidden", !editing);
   el.previewWrap.classList.toggle("hidden", viewMode !== "preview");
   el.settings.classList.toggle("hidden", viewMode !== "settings");
-  el.modes.classList.toggle("disabled", viewMode === "settings");
+  el.boards.classList.toggle("hidden", viewMode !== "board");
+  el.modes.classList.toggle("disabled", !isDocument(active()));
   for (const b of el.modes.children) {
     b.classList.toggle("on", b.dataset.mode === viewMode);
   }
   if (viewMode === "preview") renderPreview();
+  if (viewMode === "board") {
+    const { board } = active();
+    if (board.root.parentElement !== el.boards) el.boards.replaceChildren(board.root);
+    board.refresh();
+  }
 }
 
 function setMode(mode) {
-  if (mode === viewMode || viewMode === "settings" || !active()) return;
+  if (mode === viewMode || !isDocument(active())) return;
   const t = active();
   if (viewMode === "edit") {
     t.caret = getSelectionOffsets() || t.caret;
@@ -412,6 +494,8 @@ function activate(id) {
   if (prev && viewMode === "edit") {
     prev.caret = getSelectionOffsets() || prev.caret;
     prev.scroll = el.wrap.scrollTop;
+  } else if (prev?.board) {
+    prev.scroll = el.boards.scrollTop;
   } else if (prev) {
     prev.previewScroll = el.previewWrap.scrollTop;
   }
@@ -425,6 +509,7 @@ function activate(id) {
   showView();
   applyZoom();
   el.previewWrap.scrollTop = t.previewScroll;
+  if (t.board) el.boards.scrollTop = t.scroll;
   paint(t, t.caret);
   renderTabs();
   updateChrome();
@@ -449,6 +534,7 @@ function showEmpty() {
   el.wrap.classList.add("hidden");
   el.previewWrap.classList.add("hidden");
   el.settings.classList.add("hidden");
+  el.boards.classList.add("hidden");
   el.modes.classList.add("disabled");
   el.empty.classList.remove("hidden");
   renderTabs();
@@ -483,7 +569,7 @@ function renderTabs() {
   for (const t of tabs) {
     const tab = document.createElement("div");
     tab.className = "tab" + (t.id === activeId ? " active" : "");
-    tab.title = t.path || t.name;
+    tab.title = t.path || t.board?.folder || t.name;
 
     const name = document.createElement("span");
     name.className = "tab-name";
@@ -514,9 +600,16 @@ function updateChrome() {
   const t = active();
   el.back.disabled = !t?.back.length;
   el.forward.disabled = !t?.forward.length;
-  const isDocument = Boolean(t) && t.mode !== "settings";
-  el.zoom.classList.toggle("hidden", !isDocument);
-  if (t && !isDocument) {
+  el.zoom.classList.toggle("hidden", !isDocument(t));
+  if (t?.board) {
+    el.back.disabled = !t.board.page();
+    el.stPath.textContent = t.board.folder;
+    el.stStats.textContent = t.board.summary();
+    el.stState.textContent = isDirty(t) ? "Unsaved text" : "";
+    document.title = t.name;
+    return;
+  }
+  if (t && !isDocument(t)) {
     el.stPath.textContent = "Settings";
     el.stStats.textContent = el.stState.textContent = "";
     document.title = "Settings";
@@ -565,6 +658,7 @@ function onEdited() {
 }
 
 function undo() {
+  if (active()?.board) return void document.execCommand("undo"); // its text boxes
   const t = active();
   if (!t || t.undo.length === 0) return;
   t.redo.push({ text: t.text, caret: getSelectionOffsets() || t.caret });
@@ -573,6 +667,7 @@ function undo() {
 }
 
 function redo() {
+  if (active()?.board) return void document.execCommand("redo");
   const t = active();
   if (!t || t.redo.length === 0) return;
   t.undo.push({ text: t.text, caret: getSelectionOffsets() || t.caret });
@@ -678,6 +773,7 @@ async function checkDisk() {
 }
 
 async function saveTab(t, { saveAs = false } = {}) {
+  if (t.board) return t.board.save();
   if (!isTauri || t.mode === "settings") return false;
   try {
     if (!t.path || saveAs) {
@@ -726,11 +822,11 @@ let quitting = false;
  */
 function serializeSession({ keepUnsaved }) {
   const docs = tabs.filter(
-    (t) => t.mode !== "settings" && (t.path || (keepUnsaved && t.text))
+    (t) => t.board || (t.mode !== "settings" && (t.path || (keepUnsaved && t.text)))
   );
   return JSON.stringify({
     active: Math.max(0, docs.findIndex((t) => t.id === activeId)),
-    tabs: docs.map((t) => ({
+    tabs: docs.map((t) => t.board ? { mode: "board", folder: t.board.folder, page: t.board.page() } : ({
       ...snapshot(t),
       name: t.name,
       zoom: t.zoom,
@@ -769,6 +865,12 @@ async function restoreSession() {
     const session = JSON.parse(stored || "{}");
     let current = null;
     for (const [i, entry] of (session.tabs || []).entries()) {
+      if (entry.mode === "board") {
+        const t = await makeBoardTab(entry.folder, entry.page);
+        tabs.push(t);
+        if (i === session.active) current = t;
+        continue;
+      }
       const { text, saved, ...state } = entry;
       const unsaved = typeof text === "string";
       const disk = state.path
@@ -921,12 +1023,14 @@ $("btn-new").onclick = () => newTab();
 $("empty-new").onclick = () => newTab();
 $("btn-open").onclick = () => openFileDialog();
 $("empty-open").onclick = () => openFileDialog();
+$("btn-board").onclick = () => showBoard();
 $("btn-save").onclick = () => saveActive();
 
 // Native menu (File / Edit) emits these ids; see src-tauri/src/lib.rs.
 const menuActions = {
   new: () => newTab(),
   open: () => openFileDialog(),
+  open_board: () => pickBoard(),
   save: () => saveActive(),
   save_as: () => saveActive({ saveAs: true }),
   close_tab: () => activeId !== null && closeTab(activeId),
@@ -978,5 +1082,6 @@ if (isTauri) {
     clearImages();
     if (viewMode === "preview" && el.preview.querySelector("img")) renderPreview();
     checkDisk();
+    active()?.board?.refresh();
   });
 }

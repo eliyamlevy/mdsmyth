@@ -1,3 +1,5 @@
+mod board;
+
 use std::fs;
 use std::path::Path;
 
@@ -124,6 +126,11 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file_menu = SubmenuBuilder::new(app, "File")
         .item(&MenuItemBuilder::with_id("new", "New").accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", "Open…").accelerator("CmdOrCtrl+O").build(app)?)
+        .item(
+            &MenuItemBuilder::with_id("open_board", "Open Board Folder…")
+                .accelerator("CmdOrCtrl+Shift+O")
+                .build(app)?,
+        )
         .separator()
         .item(&MenuItemBuilder::with_id("save", "Save").accelerator("CmdOrCtrl+S").build(app)?)
         .item(
@@ -184,7 +191,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, exit_app])
+        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, haptic_tick, load_settings, save_settings, load_session, save_session, read_if_exists, read_image, exit_app, board::read_board, board::write_board_file, board::append_board_file])
         .setup(|app| {
             let menu = build_menu(app.handle())?;
             app.set_menu(menu)?;
